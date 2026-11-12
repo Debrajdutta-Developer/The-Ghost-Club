@@ -37,6 +37,29 @@ CREATE TABLE IF NOT EXISTS access_logs(
  entry_at TEXT NOT NULL DEFAULT(datetime('now')), exit_at TEXT, entry_reference TEXT NOT NULL UNIQUE,
  FOREIGN KEY(member_id) REFERENCES users(id), FOREIGN KEY(branch_id) REFERENCES branches(id)
 );
+CREATE TABLE IF NOT EXISTS payment_intents(
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ reference TEXT NOT NULL UNIQUE,
+ member_id INTEGER NOT NULL,
+ method TEXT NOT NULL CHECK(method IN('UPI','CARD','NETBANKING','USDT')),
+ amount INTEGER NOT NULL CHECK(amount>0),
+ status TEXT NOT NULL CHECK(status IN('PENDING','CONFIRMED','FAILED','EXPIRED')),
+ idempotency_key TEXT NOT NULL UNIQUE,
+ provider TEXT NOT NULL DEFAULT 'ghost-sandbox',
+ created_at TEXT NOT NULL DEFAULT(datetime('now')),
+ confirmed_at TEXT,
+ FOREIGN KEY(member_id) REFERENCES users(id)
+);
+CREATE TABLE IF NOT EXISTS payment_events(
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ intent_id INTEGER NOT NULL,
+ event_id TEXT NOT NULL UNIQUE,
+ event_type TEXT NOT NULL,
+ payload_hash TEXT NOT NULL,
+ signature_valid INTEGER NOT NULL CHECK(signature_valid IN(0,1)),
+ created_at TEXT NOT NULL DEFAULT(datetime('now')),
+ FOREIGN KEY(intent_id) REFERENCES payment_intents(id)
+);
 CREATE TABLE IF NOT EXISTS audit_logs(
  id INTEGER PRIMARY KEY AUTOINCREMENT, actor_user_id INTEGER, action TEXT NOT NULL,
  entity_type TEXT NOT NULL, entity_id INTEGER, metadata_json TEXT,
