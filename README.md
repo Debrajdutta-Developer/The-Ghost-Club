@@ -33,4 +33,4 @@ Cash-desk top-ups are implemented as an immediate verified internal ledger opera
 Never commit `.env`, real payment keys, production JWT secrets, or member PII. For production, move uploads to object storage, use PostgreSQL, HTTPS, a managed secrets store, and a real payment provider/webhook verifier.
 
 ## Brand asset
-The supplied Ghost Club visual is represented by `public/assets/ghost-club.jpg`.
+The supplied Ghost Club visual is represented by `public/assets/ghost-club.svg`.
