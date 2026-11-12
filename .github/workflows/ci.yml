@@ -1,15 +1,26 @@
 name: CI
 on:
   push:
-    branches: [main]
+    branches: ["main"]
   pull_request:
-    branches: [main]
 jobs:
   test:
     runs-on: ubuntu-latest
+    env:
+      DB_FILE: ./data/ci.db
+      JWT_SECRET: ci-test-secret
+      PAYMENT_MODE: sandbox
+      PAYMENT_HMAC_SECRET: ci-payment-secret
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: {node-version: 20, cache: npm}
+        with:
+          node-version: 20
+          cache: npm
       - run: npm install
+      - run: node --check server.js
+      - run: node --check db.js
+      - run: node --check scripts/payment-stress.js
       - run: npm test
+      - run: npm run test:payments
+      - run: npm run test:payments:100k
