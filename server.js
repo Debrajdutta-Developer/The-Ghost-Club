@@ -101,7 +101,22 @@ app.post("/api/branch/cash-topup",auth(["BRANCH_MANAGER"]),(req,res)=>{
 app.get("/api/member/wallet",auth(["MEMBER"]),(req,res)=>{const u=db.prepare("SELECT coin_balance FROM users WHERE id=?").get(req.user.sub);res.json({balance:u.coin_balance,transactions:db.prepare("SELECT * FROM wallet_transactions WHERE member_id=? ORDER BY id DESC LIMIT 100").all(req.user.sub)})});
 app.get("/api/member/card",auth(["MEMBER"]),(req,res)=>{const u=db.prepare("SELECT * FROM users WHERE id=?").get(req.user.sub);res.json({memberName:u.full_name,designation:u.designation,serialId:u.serial_id,watermarkId:u.watermark_id,coinBalance:u.coin_balance,cardText:"INVITE ONLY · PRIVATE VIP MEMBERSHIP"})});
 app.post("/api/member/payment-intent",auth(["MEMBER"]),(req,res)=>{const p=z.object({amount:z.number().int().positive().max(100000),method:z.enum(["UPI","CARD","NETBANKING","USDT"])}).safeParse(req.body);if(!p.success)return res.status(400).json({error:"Invalid payment intent"});const ref=randomCode("PAY");audit(req.user.sub,"PAYMENT_INTENT","PAYMENT",null,{reference:ref,...p.data});res.status(202).json({reference:ref,status:"REQUIRES_PROVIDER",message:"A real payment provider and verified webhook are required before money can credit coins. Balance was not changed."})});
-app.post("/api/assets",auth(["ADMIN","MEMBER"]),upload.single("asset"),(req,res)=>{if(!req.file)return res.status(400).json({error:"PNG, JPEG or WebP image required"});const ext=req.file.mimetype.split("/")[1].replace("jpeg","jpg"),name=req.user.sub+"-"+Date.now()+"."+ext;fs.renameSync(req.file.path,path.join(uploadDir,name));res.status(201).json({url:"/uploads/"+name})});
+app.post("/api/assets",auth(["ADMIN","MEMBER"]),upload.single("asset"),(req,res)=>{
+ if(!req.file)return res.status(400).json({error:"PNG, JPEG or WebP image required"});
+ const ext=req.file.mimetype.split("/")[1].replace("jpeg","jpg"),name=req.user.sub+"-"+Date.now()+"."+ext;
+ fs.renameSync(req.file.path,path.join(uploadDir,name));res.status(201).json({url:"/uploads/"+name});
+});
+app.get("/api/member/assets",auth(["MEMBER","ADMIN"]),(req,res)=>{
+ const row=db.prepare("SELECT * FROM asset_preferences WHERE user_id=?").get(req.user.sub);
+ res.json(row||{});
+});
+app.put("/api/member/assets",auth(["MEMBER","ADMIN"]),(req,res)=>{
+ const p=z.object({cardTemplateUrl:z.string().max(500).optional(),clubLogoUrl:z.string().max(500).optional(),officialStampUrl:z.string().max(500).optional()}).safeParse(req.body);
+ if(!p.success)return res.status(400).json({error:"Invalid asset preferences"});
+ db.prepare("INSERT INTO asset_preferences(user_id,card_template_url,club_logo_url,official_stamp_url) VALUES(?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET card_template_url=excluded.card_template_url,club_logo_url=excluded.club_logo_url,official_stamp_url=excluded.official_stamp_url")
+   .run(req.user.sub,p.data.cardTemplateUrl||null,p.data.clubLogoUrl||null,p.data.officialStampUrl||null);
+ res.json({saved:true});
+});
 app.use("/uploads",express.static(uploadDir,{maxAge:"1h"}));
 app.use((req,res,next)=>{if(req.method==="GET"&&req.accepts("html"))return res.sendFile(path.join(publicDir,"index.html"));next()});
 app.use((err,req,res,next)=>{console.error(err);res.status(500).json({error:"Internal server error"})});
