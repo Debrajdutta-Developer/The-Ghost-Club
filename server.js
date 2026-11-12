@@ -100,7 +100,43 @@ app.post("/api/branch/cash-topup",auth(["BRANCH_MANAGER"]),(req,res)=>{
 });
 app.get("/api/member/wallet",auth(["MEMBER"]),(req,res)=>{const u=db.prepare("SELECT coin_balance FROM users WHERE id=?").get(req.user.sub);res.json({balance:u.coin_balance,transactions:db.prepare("SELECT * FROM wallet_transactions WHERE member_id=? ORDER BY id DESC LIMIT 100").all(req.user.sub)})});
 app.get("/api/member/card",auth(["MEMBER"]),(req,res)=>{const u=db.prepare("SELECT * FROM users WHERE id=?").get(req.user.sub);res.json({memberName:u.full_name,designation:u.designation,serialId:u.serial_id,watermarkId:u.watermark_id,coinBalance:u.coin_balance,cardText:"INVITE ONLY · PRIVATE VIP MEMBERSHIP"})});
-app.post("/api/member/payment-intent",auth(["MEMBER"]),(req,res)=>{const p=z.object({amount:z.number().int().positive().max(100000),method:z.enum(["UPI","CARD","NETBANKING","USDT"])}).safeParse(req.body);if(!p.success)return res.status(400).json({error:"Invalid payment intent"});const ref=randomCode("PAY");audit(req.user.sub,"PAYMENT_INTENT","PAYMENT",null,{reference:ref,...p.data});res.status(202).json({reference:ref,status:"REQUIRES_PROVIDER",message:"A real payment provider and verified webhook are required before money can credit coins. Balance was not changed."})});
+const paymentIntentSchema=z.object({amount:z.number().int().positive().max(100000),method:z.enum(["UPI","CARD","NETBANKING","USDT"]),idempotencyKey:z.string().min(16).max(100)});
+const PAYMENT_HMAC=process.env.PAYMENT_HMAC_SECRET||"dev-only-change-me";
+function paymentSignature(body){return crypto.createHmac("sha256",PAYMENT_HMAC).update(body).digest("hex")}
+app.post("/api/member/payment-intent",auth(["MEMBER"]),(req,res)=>{
+ const p=paymentIntentSchema.safeParse(req.body);if(!p.success)return res.status(400).json({error:"amount, method and a unique idempotencyKey are required"});
+ const existing=db.prepare("SELECT reference,status,amount,method FROM payment_intents WHERE idempotency_key=?").get(p.data.idempotencyKey);
+ if(existing)return res.status(200).json({...existing,replayed:true});
+ const reference=randomCode("PAY");
+ db.prepare("INSERT INTO payment_intents(reference,member_id,method,amount,status,idempotency_key) VALUES(?,?,?,?,?,?)").run(reference,req.user.sub,p.data.method,p.data.amount,"PENDING",p.data.idempotencyKey);
+ audit(req.user.sub,"PAYMENT_INTENT_CREATED","PAYMENT",null,{reference,...p.data});
+ res.status(201).json({reference,status:"PENDING",provider:"ghost-sandbox",message:"Sandbox intent created. Coins credit only after a valid signed confirmation event."});
+});
+app.post("/api/payments/sandbox/confirm",auth(["ADMIN"]),(req,res)=>{
+ if(process.env.NODE_ENV==="production"||process.env.PAYMENT_MODE!=="sandbox")return res.status(404).json({error:"Sandbox disabled"});
+ const raw=JSON.stringify(req.body),signature=req.get("X-Ghost-Signature")||"",expected=paymentSignature(raw);
+ if(signature.length!==expected.length||!crypto.timingSafeEqual(Buffer.from(signature),Buffer.from(expected)))return res.status(401).json({error:"Invalid payment signature"});
+ const p=z.object({reference:z.string(),eventId:z.string().min(12),status:z.enum(["CONFIRMED","FAILED"])}).safeParse(req.body);
+ if(!p.success)return res.status(400).json({error:"Invalid sandbox event"});
+ try{
+  const result=transaction(()=>{
+   const intent=db.prepare("SELECT * FROM payment_intents WHERE reference=?").get(p.data.reference);
+   if(!intent)throw Error("NOT_FOUND");
+   if(db.prepare("SELECT id FROM payment_events WHERE event_id=?").get(p.data.eventId))return {replayed:true,status:intent.status,balance:db.prepare("SELECT coin_balance FROM users WHERE id=?").get(intent.member_id).coin_balance};
+   db.prepare("INSERT INTO payment_events(intent_id,event_id,event_type,payload_hash,signature_valid) VALUES(?,?,?,?,1)").run(intent.id,p.data.eventId,p.data.status,hashValue(raw));
+   if(intent.status!=="PENDING")return {replayed:false,status:intent.status,balance:db.prepare("SELECT coin_balance FROM users WHERE id=?").get(intent.member_id).coin_balance};
+   if(p.data.status==="FAILED"){db.prepare("UPDATE payment_intents SET status='FAILED' WHERE id=?").run(intent.id);return {replayed:false,status:"FAILED",balance:db.prepare("SELECT coin_balance FROM users WHERE id=?").get(intent.member_id).coin_balance}}
+   const u=db.prepare("SELECT coin_balance FROM users WHERE id=?").get(intent.member_id),bal=u.coin_balance+intent.amount;
+   db.prepare("UPDATE users SET coin_balance=? WHERE id=?").run(bal,intent.member_id);
+   db.prepare("INSERT INTO wallet_transactions(member_id,type,amount,balance_after,reference,note) VALUES(?,?,?,?,?,?)").run(intent.member_id,"PAYMENT_TOPUP",intent.amount,bal,intent.reference,"Ghost sandbox confirmed payment");
+   db.prepare("UPDATE payment_intents SET status='CONFIRMED',confirmed_at=datetime('now') WHERE id=?").run(intent.id);
+   audit(req.user.sub,"PAYMENT_CONFIRMED","PAYMENT",intent.id,{reference:intent.reference,eventId:p.data.eventId});
+   return {replayed:false,status:"CONFIRMED",balance:bal};
+  });
+  res.json(result);
+ }catch(e){res.status(e.message==="NOT_FOUND"?404:500).json({error:e.message==="NOT_FOUND"?"Payment intent not found":"Payment confirmation failed"})}
+});
+
 app.post("/api/assets",auth(["ADMIN","MEMBER"]),upload.single("asset"),(req,res)=>{
  if(!req.file)return res.status(400).json({error:"PNG, JPEG or WebP image required"});
  const ext=req.file.mimetype.split("/")[1].replace("jpeg","jpg"),name=req.user.sub+"-"+Date.now()+"."+ext;
