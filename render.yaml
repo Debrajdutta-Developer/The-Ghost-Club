@@ -25,3 +25,9 @@ services:
         value: /var/data/ghost-club.db
       - key: UPLOAD_DIR
         value: /var/data/uploads
+      - key: DATABASE_URL
+        sync: false
+      - key: PGSSLMODE
+        value: require
+      - key: CARD_ISSUER_MODE
+        value: sandbox
