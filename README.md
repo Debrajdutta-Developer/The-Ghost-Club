@@ -54,3 +54,6 @@ Never commit `.env`, real payment keys, production JWT secrets, or member PII. F
 
 ## Brand asset
 The supplied Ghost Club visual is represented by `public/assets/ghost-club.svg`.
+
+
+<!-- CI verification trigger: Node 26 + payment stress suite -->
