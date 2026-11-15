@@ -15,7 +15,16 @@ dotenv.config();
 
 const app=express(), port=Number(process.env.PORT||3000), publicDir=path.resolve("public"), uploadDir=path.resolve(process.env.UPLOAD_DIR||"uploads");
 fs.mkdirSync(uploadDir,{recursive:true});
-app.use(helmet({crossOriginResourcePolicy:{policy:"cross-origin"}}));
+app.use(helmet({
+ crossOriginResourcePolicy:{policy:"cross-origin"},
+ contentSecurityPolicy:{directives:{
+  defaultSrc:["'self'"],scriptSrc:["'self'","'unsafe-inline'"],
+  styleSrc:["'self'","'unsafe-inline'","https://fonts.googleapis.com"],
+  fontSrc:["'self'","https://fonts.gstatic.com","data:"],
+  imgSrc:["'self'","data:","https:"],connectSrc:["'self'"],
+  objectSrc:["'none'"],baseUri:["'self'"],frameAncestors:["'self'"]
+ }}
+}));
 app.set("trust proxy", 1);
 app.disable("x-powered-by");
 app.use(cors({ origin: process.env.CORS_ORIGIN || true, credentials: false }));
