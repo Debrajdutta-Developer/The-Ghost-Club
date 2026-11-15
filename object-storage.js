@@ -14,7 +14,7 @@ export async function putPrivateObject({key,body,contentType}) {
  await s3().send(new PutObjectCommand({Bucket:bucket,Key:key,Body:body,ContentType:contentType}));
  return key;
 }
-export async function signedPrivateObjectUrl(key,expiresIn=300) {
+export async function deletePrivateObject(key) {\n await s3().send(new DeleteObjectCommand({Bucket:bucket,Key:key}));\n}\nexport async function signedPrivateObjectUrl(key,expiresIn=300) {
  return getSignedUrl(s3(),new GetObjectCommand({Bucket:bucket,Key:key}),{expiresIn});
 }
 export async function testObjectStorage() {
