@@ -3,9 +3,11 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
-    "build": "node --check server.js && node --check db.js && node --check object-storage.js && node --check scripts/migrate.js && node --check scripts/seed.js",
+    "build": "node --check server.js && node --check db.js && node --check object-storage.js && node --check public/app.js && node --check scripts/migrate.js && node --check scripts/seed.js && node --check scripts/verify-neon.js",
     "start": "node scripts/seed.js && node server.js",
     "dev": "node --watch server.js",
     "migrate": "node scripts/migrate.js",
