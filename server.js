@@ -13,10 +13,10 @@ import { auth, hashPassword, signToken, verifyPassword } from "./auth.js";
 import { hashValue, nowIso, randomCode, safeUser } from "./utils.js";
 dotenv.config();
 
-const app=express(), port=Number(process.env.PORT||3000), publicDir=path.resolve("public"), uploadDir=path.resolve("uploads");
+const app=express(), port=Number(process.env.PORT||3000), publicDir=path.resolve("public"), uploadDir=path.resolve(process.env.UPLOAD_DIR||"uploads");
 fs.mkdirSync(uploadDir,{recursive:true});
 app.use(helmet({crossOriginResourcePolicy:{policy:"cross-origin"}}));
-app.use(cors({origin:process.env.CORS_ORIGIN||"http://localhost:3000"}));
+app.set("trust proxy",1);\napp.disable("x-powered-by");\napp.use(cors({origin:process.env.CORS_ORIGIN||true,credentials:false}));
 app.use(express.json({limit:"1mb"}));
 app.use(rateLimit({windowMs:15*60*1000,limit:300,standardHeaders:true,legacyHeaders:false}));
 app.use(express.static(publicDir));
@@ -156,4 +156,4 @@ app.put("/api/member/assets",auth(["MEMBER","ADMIN"]),(req,res)=>{
 app.use("/uploads",express.static(uploadDir,{maxAge:"1h"}));
 app.use((req,res,next)=>{if(req.method==="GET"&&req.accepts("html"))return res.sendFile(path.join(publicDir,"index.html"));next()});
 app.use((err,req,res,next)=>{console.error(err);res.status(500).json({error:"Internal server error"})});
-app.listen(port,()=>console.log("The Ghost Club listening on http://localhost:"+port));
+app.listen(port,"0.0.0.0",()=>console.log("The Ghost Club listening on port "+port));
