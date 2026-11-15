@@ -25,6 +25,7 @@ router.post("/member/payment-card/sandbox-issue",requireCardDb,auth(["MEMBER"]),
  const client=await cardDb.connect();
  try {
   await client.query("BEGIN");
+  await client.query("SELECT pg_advisory_xact_lock(hashtext($1))",[String(req.user.sub)]);
   const old=await client.query("SELECT id,card_status,environment FROM card_profiles WHERE user_id=$1 FOR UPDATE",[String(req.user.sub)]);
   if(old.rowCount){await client.query("COMMIT");return res.json({card:old.rows[0],existing:true,sandbox:true});}
   const issued=await getIssuerAdapter().issueDebitCard({userId:String(req.user.sub)});
