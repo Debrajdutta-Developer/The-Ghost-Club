@@ -5,9 +5,8 @@ import {cardDb,requireCardDb} from "../../db/postgres.js";
 import {getIssuerAdapter} from "./sandbox-issuer.js";
 
 const router=express.Router();
-router.use(requireCardDb);
 
-router.get("/member/payment-card",auth(["MEMBER"]),async(req,res)=>{
+router.get("/member/payment-card",requireCardDb,auth(["MEMBER"]),async(req,res)=>{
  try {
   const q=await cardDb.query(`SELECT p.id,p.product_type,p.card_network,p.card_status,p.environment,p.card_last4,p.currency,p.created_at,
    c.online_enabled,c.pos_enabled,c.atm_enabled,c.international_enabled
@@ -20,7 +19,7 @@ router.get("/member/payment-card",auth(["MEMBER"]),async(req,res)=>{
  } catch(e){console.error("card read failed",e);return res.status(500).json({error:"Unable to load card profile"});}
 });
 
-router.post("/member/payment-card/sandbox-issue",auth(["MEMBER"]),async(req,res)=>{
+router.post("/member/payment-card/sandbox-issue",requireCardDb,auth(["MEMBER"]),async(req,res)=>{
  if(process.env.NODE_ENV==="production"||(process.env.CARD_ISSUER_MODE||"sandbox")!=="sandbox")
   return res.status(404).json({error:"Sandbox card issuance disabled"});
  const client=await cardDb.connect();
@@ -45,7 +44,7 @@ router.post("/member/payment-card/sandbox-issue",auth(["MEMBER"]),async(req,res)
  finally{client.release();}
 });
 
-router.patch("/member/payment-card/controls",auth(["MEMBER"]),async(req,res)=>{
+router.patch("/member/payment-card/controls",requireCardDb,auth(["MEMBER"]),async(req,res)=>{
  const columns={online:"online_enabled",pos:"pos_enabled",atm:"atm_enabled",international:"international_enabled"};
  if(!req.body||typeof req.body!=="object"||Array.isArray(req.body)||!Object.keys(req.body).length||
   Object.keys(req.body).some(k=>!columns[k])||Object.values(req.body).some(v=>typeof v!=="boolean"))
@@ -65,7 +64,7 @@ router.patch("/member/payment-card/controls",auth(["MEMBER"]),async(req,res)=>{
  }catch(e){console.error("card controls failed",e);return res.status(500).json({error:"Unable to update card controls"});}
 });
 
-router.get("/member/payment-card/transactions",auth(["MEMBER"]),async(req,res)=>{
+router.get("/member/payment-card/transactions",requireCardDb,auth(["MEMBER"]),async(req,res)=>{
  try{
   const q=await cardDb.query(`SELECT t.id,t.amount_minor,t.currency,t.merchant_label,t.channel,t.transaction_status,t.source,t.occurred_at
    FROM card_transactions t JOIN card_profiles p ON p.id=t.card_profile_id
