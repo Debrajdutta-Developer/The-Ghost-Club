@@ -266,7 +266,7 @@ app.post("/api/assets",auth(["ADMIN","MEMBER"]),upload.single("asset"),async(req
  await putPrivateObject({key,body:req.file.buffer,contentType:req.file.mimetype});
  try{
   await query("INSERT INTO assets(owner_user_id,object_key,content_type,size_bytes) VALUES($1,$2,$3,$4)",[req.user.sub,key,req.file.mimetype,req.file.size]);
-  res.status(201).json({objectKey:key});
+  res.status(201).json({objectKey:key,url:await signedPrivateObjectUrl(key)});
  }catch(error){await deletePrivateObject(key).catch(()=>{});throw error;}
 });
 app.get("/api/member/assets",auth(["MEMBER","ADMIN"]),async(req,res)=>{
