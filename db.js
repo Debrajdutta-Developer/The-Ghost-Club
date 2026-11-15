@@ -66,7 +66,11 @@ CREATE TABLE IF NOT EXISTS audit_logs(
  created_at TEXT NOT NULL DEFAULT(datetime('now')), FOREIGN KEY(actor_user_id) REFERENCES users(id)
 );
 CREATE INDEX IF NOT EXISTS idx_wallet_member_created ON wallet_transactions(member_id,created_at DESC);
-CREATE INDEX IF NOT EXISTS idx_access_branch_entry ON access_logs(branch_id,entry_at DESC);\nCREATE TABLE IF NOT EXISTS asset_preferences(\n id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL UNIQUE, card_template_url TEXT, club_logo_url TEXT, official_stamp_url TEXT,\n FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE\n);
+CREATE INDEX IF NOT EXISTS idx_access_branch_entry ON access_logs(branch_id,entry_at DESC);
+CREATE TABLE IF NOT EXISTS asset_preferences(
+ id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL UNIQUE, card_template_url TEXT, club_logo_url TEXT, official_stamp_url TEXT,
+ FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+);
 `);
 export function transaction(fn){return db.transaction(fn)();}
 export function audit(actor,action,type,id,meta={}){db.prepare("INSERT INTO audit_logs(actor_user_id,action,entity_type,entity_id,metadata_json) VALUES(?,?,?,?,?)").run(actor??null,action,type,id??null,JSON.stringify(meta));}

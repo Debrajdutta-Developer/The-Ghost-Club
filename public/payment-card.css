@@ -1,0 +1,13 @@
+.payment-card-panel{margin-top:18px;border:1px solid rgba(201,164,92,.22);background:linear-gradient(145deg,rgba(18,17,15,.98),rgba(7,7,9,.98))}
+.payment-card-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.card-env{font-size:10px;letter-spacing:.16em;color:#d8bb78;border:1px solid rgba(216,187,120,.35);padding:7px 10px;border-radius:999px}
+.payment-card-face{position:relative;overflow:hidden;max-width:520px;min-height:205px;margin:18px 0;padding:22px;border-radius:17px;border:1px solid rgba(218,190,130,.48);background:radial-gradient(circle at 80% 0%,rgba(187,145,72,.26),transparent 40%),linear-gradient(135deg,#24221e,#09090b 68%);box-shadow:0 18px 45px rgba(0,0,0,.35);color:#f2e7cf}
+.payment-card-brand{display:flex;justify-content:space-between;font:600 12px Cinzel,serif;letter-spacing:.13em}
+.payment-card-brand span{font:10px "DM Sans",sans-serif;letter-spacing:.2em;color:#d6b978}
+.payment-card-chip{width:39px;height:29px;margin-top:27px;border:1px solid #b99a5b;border-radius:6px;background:linear-gradient(135deg,#d4bd83,#79613b)}
+.payment-card-number{margin-top:22px;font:500 16px "DM Sans",sans-serif;letter-spacing:.12em}
+.payment-card-foot{display:flex;justify-content:space-between;margin-top:17px;font-size:9px;letter-spacing:.14em;color:#d5c49e}
+.card-control-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:12px}
+.card-control{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:13px;border:1px solid rgba(201,164,92,.22);border-radius:10px;background:#11100e;color:#eee4d2;text-align:left;cursor:pointer}
+.card-control b{font-size:10px;letter-spacing:.12em;color:#d9b970}
+@media(max-width:520px){.card-control-grid{grid-template-columns:1fr}.payment-card-face{min-height:190px;padding:18px}.payment-card-number{font-size:13px}}

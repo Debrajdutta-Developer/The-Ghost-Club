@@ -22,7 +22,39 @@ async function createBranch(e){e.preventDefault();try{const d=await api("/api/ad
 async function renderMember(root){const c=await api("/api/member/card"),w=await api("/api/member/wallet"),assets=await api("/api/member/assets");root.innerHTML=shell("Black Card Member",digitalCardMarkup(c)+`<div class="panel-grid"><div class="panel"><h3>Wallet</h3><p class="eyebrow">AVAILABLE COINS</p><div style="font:600 42px Cinzel;color:var(--gold2)">${w.balance}</div><form class="form" data-submit="paymentIntent"><select id="payMethod"><option>UPI</option><option>CARD</option><option>NETBANKING</option><option>USDT</option></select><input id="payAmount" type="number" min="1" placeholder="Coin amount" required><button class="gold-btn">Create secure payment intent</button></form><div id="payOut"></div></div>
 <div class="panel"><h3>Wallet Ledger</h3><div class="table-wrap"><table class="data-table"><tbody>${w.transactions.map(t=>`<tr><td>${t.type}</td><td>${t.amount>0?"+":""}${t.amount}</td><td>${t.balance_after}</td><td>${t.created_at}</td></tr>`).join("")}</tbody></table></div></div></div>
 <div class="panel" style="margin-top:18px"><h3>Card Asset Customizer</h3><p class="muted">Upload a template, club logo or official stamp. Your unique watermark remains rendered above the card texture.</p><div class="panel-grid"><div class="form"><label>Card Template</label><input id="assetTemplate" type="file" accept="image/png,image/jpeg,image/webp"><label>Club Logo</label><input id="assetLogo" type="file" accept="image/png,image/jpeg,image/webp"><label>Official Stamp</label><input id="assetStamp" type="file" accept="image/png,image/jpeg,image/webp"><button class="gold-btn" data-action="saveAssets">Upload & apply</button><div id="assetOut"></div></div><div class="panel"><h3>Preview</h3><div id="assetPreview" class="asset-preview"></div></div></div></div>`);
+await renderPaymentCardPanel(root);
 if(assets.card_template_url)document.querySelector(".digital-card-front").style.backgroundImage=`linear-gradient(135deg,rgba(7,7,9,.76),rgba(20,14,7,.72)),url('${assets.card_template_url}')`;
+}
+async function renderPaymentCardPanel(root){
+ let result;
+ try{result=await api("/api/member/payment-card")}catch(error){
+  root.insertAdjacentHTML("beforeend",`<section class="panel payment-card-panel"><p class="eyebrow">PAYMENT CARD</p><h3>Issuer-backed debit card</h3><p class="muted">${error.message}. Configure PostgreSQL and run the card migration to enable the sandbox module.</p><span class="card-env">NOT CONNECTED</span></section>`);
+  return;
+ }
+ const card=result.card;
+ if(!card){
+  root.insertAdjacentHTML("beforeend",`<section class="panel payment-card-panel"><p class="eyebrow">THE GHOST CLUB · PAYMENT</p><h3>Ghost Club Debit Card</h3><p class="muted">Create a sandbox profile to preview the card controls. This does not issue a real bank card.</p><button class="gold-btn" data-action="issueSandboxCard">Create sandbox card</button><div id="paymentCardMessage" class="muted"></div></section>`);
+  return;
+ }
+ const controls=card.controls||{};
+ const control=(key,label)=>`<button class="card-control" data-action="toggleCardControl" data-control="${key}" data-enabled="${Boolean(controls[key])}"><span>${label}</span><b>${controls[key]?"ON":"OFF"}</b></button>`;
+ root.insertAdjacentHTML("beforeend",`<section class="panel payment-card-panel">
+  <div class="payment-card-heading"><div><p class="eyebrow">THE GHOST CLUB · DEBIT</p><h3>Payment Card</h3></div><span class="card-env">${card.environment}</span></div>
+  <div class="payment-card-face"><div class="payment-card-brand">THE GHOST CLUB <span>DEBIT</span></div><div class="payment-card-chip"></div><div class="payment-card-number">•••• &nbsp; •••• &nbsp; •••• &nbsp; ${card.last4||"SANDBOX"}</div><div class="payment-card-foot"><span>${card.network||"SANDBOX NETWORK"}</span><b>${card.status}</b></div></div>
+  <p class="muted">Sandbox preview only. No real card number is issued. It cannot pay merchants or withdraw cash from ATMs.</p>
+  <h4>Card controls · demo only</h4><div class="card-control-grid">${control("online","Online payments")}${control("pos","POS payments")}${control("atm","ATM access")}${control("international","International use")}</div>
+  <div id="paymentCardMessage" class="muted"></div>
+ </section>`);
+}
+async function issueSandboxCard(){
+ const target=document.getElementById("paymentCardMessage");
+ try{await api("/api/member/payment-card/sandbox-issue",{method:"POST",body:"{}"});const root=document.getElementById("dashboard-root");root.querySelector(".payment-card-panel")?.remove();await renderPaymentCardPanel(root)}
+ catch(error){if(target)target.textContent=error.message}
+}
+async function toggleCardControl(el){
+ const key=el.dataset.control,enabled=el.dataset.enabled!=="true";
+ try{await api("/api/member/payment-card/controls",{method:"PATCH",body:JSON.stringify({[key]:enabled})});const root=document.getElementById("dashboard-root");root.querySelector(".payment-card-panel")?.remove();await renderPaymentCardPanel(root)}
+ catch(error){const target=document.getElementById("paymentCardMessage");if(target)target.textContent=error.message}
 }
 async function uploadAsset(file){if(!file)return null;const fd=new FormData();fd.append("asset",file);const r=await fetch("/api/assets",{method:"POST",headers:{Authorization:"Bearer "+token},body:fd});const d=await r.json();if(!r.ok)throw Error(d.error||"Asset upload failed");return d.url}
 async function saveAssets(e){e.preventDefault();try{const t=await uploadAsset(document.getElementById("assetTemplate").files[0]),l=await uploadAsset(document.getElementById("assetLogo").files[0]),s=await uploadAsset(document.getElementById("assetStamp").files[0]);const d=await api("/api/member/assets",{method:"PUT",body:JSON.stringify({cardTemplateUrl:t||undefined,clubLogoUrl:l||undefined,officialStampUrl:s||undefined})});document.getElementById("assetOut").innerHTML='<div class="status">Assets saved and watermark preserved.</div>';if(t)document.getElementById("member-card").style.backgroundImage=`linear-gradient(135deg,rgba(7,7,9,.76),rgba(20,14,7,.72)),url('${t}')`}catch(err){document.getElementById("assetOut").textContent=err.message}}
@@ -44,6 +76,8 @@ document.addEventListener("click", (event) => {
   case "showRegister": showRegister(); break;
   case "logout": logout(); break;
   case "saveAssets": saveAssets(event); break;
+  case "issueSandboxCard": issueSandboxCard(); break;
+  case "toggleCardControl": toggleCardControl(el); break;
   case "scanExit": scanExit(); break;
  }
 });
