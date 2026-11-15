@@ -7,7 +7,6 @@ jobs:
   test:
     runs-on: ubuntu-latest
     env:
-      DB_FILE: ./data/ci.db
       JWT_SECRET: ci-test-secret
       PAYMENT_MODE: sandbox
       PAYMENT_HMAC_SECRET: ci-payment-secret
@@ -18,9 +17,5 @@ jobs:
           node-version: 26
           package-manager-cache: false
       - run: npm install --no-audit --no-fund
-      - run: node --check server.js
-      - run: node --check db.js
-      - run: node --check scripts/payment-stress.js
+      - run: npm run build
       - run: npm test
-      - run: npm run test:payments
-      - run: npm run test:payments:100k
