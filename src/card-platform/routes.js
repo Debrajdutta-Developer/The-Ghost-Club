@@ -36,7 +36,7 @@ router.post("/member/payment-card/sandbox-issue",auth(["MEMBER"]),async(req,res)
     issued.cardNetwork,issued.cardStatus,issued.environment,issued.cardLast4,issued.currency]);
   await client.query("INSERT INTO card_controls(card_profile_id) VALUES($1)",[id]);
   await client.query(`INSERT INTO card_audit_events(id,actor_user_id,card_profile_id,action,metadata)
-   VALUES($1,$2,$3,'SANDBOX_CARD_ISSUED,$4::jsonb)`.replace("'SANDBOX_CARD_ISSUED,$4","'SANDBOX_CARD_ISSUED',$4"),
+   VALUES($1,$2,$3,'SANDBOX_CARD_ISSUED',$4::jsonb)`,
    [crypto.randomUUID(),String(req.user.sub),id,JSON.stringify({environment:"SANDBOX"})]);
   await client.query("COMMIT");
   return res.status(201).json({card:{id,productType:"DEBIT",status:issued.cardStatus,environment:"SANDBOX",network:"SANDBOX"},
