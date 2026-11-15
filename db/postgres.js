@@ -1,4 +1,6 @@
 import pg from "pg";
+import dotenv from "dotenv";
+dotenv.config();
 const { Pool } = pg;
 export const cardDb = process.env.DATABASE_URL ? new Pool({
   connectionString: process.env.DATABASE_URL,
