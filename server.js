@@ -11,6 +11,7 @@ import { query, transaction, audit } from "./db.js";
 import { auth, hashPassword, signToken, verifyPassword } from "./auth.js";
 import { hashValue, nowIso, randomCode, safeUser } from "./utils.js";
 import { putPrivateObject, signedPrivateObjectUrl, deletePrivateObject } from "./object-storage.js";
+import { googleStart, googleCallback } from "./oauth.js";
 
 const app=express();
 const port=Number(process.env.PORT||3000);
@@ -47,6 +48,9 @@ app.get("/api/health",async(_req,res)=>{
  const result=await query("SELECT 1 AS ok");
  res.json({ok:result.rows[0].ok===1,service:"the-ghost-club",database:"connected",time:nowIso()});
 });
+app.get("/api/auth/google/start",googleStart);
+app.get("/api/auth/google/callback",googleCallback);
+
 app.get("/api/neon/function-health",async(_req,res)=>{
  const url=process.env.NEON_FUNCTION_URL||(process.env.NEON_BRANCH_ID&&process.env.NEON_FUNCTION_HOST_SUFFIX?"https://"+process.env.NEON_BRANCH_ID+"-hello."+process.env.NEON_FUNCTION_HOST_SUFFIX+"/":null);
  if(!url)return res.status(503).json({ok:false,error:"Neon Function URL is not configured"});
