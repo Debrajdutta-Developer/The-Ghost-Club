@@ -1,4 +1,4 @@
-const API_BASE=(window.GHOST_API_BASE||"").replace(/\\/$/,"");
+const API_BASE=(window.GHOST_API_BASE||"").replace(/\/$/,"");
 let token=localStorage.getItem("ghost_token"),role=localStorage.getItem("ghost_role"),currentUser=null;
 function apiUrl(path){return API_BASE+path;}
 function consumeOAuthToken(){const p=new URLSearchParams(location.search),oauthToken=p.get("oauth_token");if(!oauthToken)return false;token=oauthToken;localStorage.setItem("ghost_token",token);localStorage.setItem("ghost_role","MEMBER");history.replaceState({},document.title,location.pathname+location.hash);return true;}
