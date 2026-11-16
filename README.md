@@ -1,69 +1,46 @@
 # The Ghost Club
 
-Ultra-private invitation-only club platform with a dark obsidian / matte-gold UI.
+Invitation-only club membership platform with an obsidian and matte-gold interface.
 
 ## Stack
-- Node.js + Express
-- SQLite via better-sqlite3
-- JWT role-based authentication
-- Zod request validation
-- Helmet, CORS, rate limiting
-- Atomic wallet/entry/POS transactions
-- Responsive vanilla frontend
+- Node.js 20+ and Express 5
+- Neon PostgreSQL via node-postgres (`pg`)
+- Neon private Object Storage via the S3-compatible API
+- Neon Functions for isolated server-side workloads
+- JWT role-based authentication and Zod validation
+- Atomic wallet, entry, POS and payment-ledger transactions
 
 ## Local setup
 1. Install Node.js 20+.
-2. `npm install`
-3. Copy `.env.example` to `.env` and set `JWT_SECRET` plus admin credentials.
-4. `npm run seed`
-5. `npm start`
-6. Open `http://localhost:3000`
+2. Install dependencies with `npm install`.
+3. Copy `.env.example` to `.env`, then set the Neon variables. The app also reads the CLI-generated `.env.local`.
+4. Run `npm run build`.
+5. Run `npm run migrate` to apply the versioned SQL migration. Schema migrations use `DATABASE_URL_UNPOOLED` when available.
+6. Run `npm run seed` to create the first admin account.
+7. Run `npm start` and open `http://localhost:3000`.
 
-The first admin is seeded from environment variables. Public member signup is disabled. Members can only register through a single-use invite.
+Use the Neon pooled `DATABASE_URL` for application traffic and the direct `DATABASE_URL_UNPOOLED` for migrations. Never commit either connection string or the storage credentials.
+
+## Neon service verification
+Run `npm run verify:neon` after configuring the Neon variables. It checks:
+- PostgreSQL connectivity with a real query.
+- Private Object Storage write/read/delete round-trip.
+- The deployed `hello` Neon Function HTTP response.
+
+The Function URL can be set explicitly with `NEON_FUNCTION_URL`, or derived from `NEON_BRANCH_ID` and `NEON_FUNCTION_HOST_SUFFIX`.
 
 ## Roles
-- `ADMIN`: invite generation, member/branch oversight, audit ledger.
-- `BRANCH_MANAGER`: entry/exit scanner and POS.
-- `MEMBER`: Ghost Card, wallet, profile and invite redemption.
+- `ADMIN`: invitation generation, member/branch oversight and audit ledger.
+- `BRANCH_MANAGER`: entry/exit scanner and internal POS.
+- `MEMBER`: membership card, wallet, profile and invite redemption.
 
 ## Payments
-Cash-desk top-ups are implemented as an immediate verified internal ledger operation. Card/UPI/netbanking/USDT are represented as payment intents and deliberately require a real payment provider before money is accepted. Do not pretend a client-side payment confirmation is settlement.
+The Ghost Payment Sandbox stores payment intents with unique idempotency keys. Confirmation events require an HMAC signature and wallet credits are committed atomically. This is not a real UPI, debit-card, netbanking or crypto settlement rail. A real payment card or payment rail requires an eligible regulated issuer/provider and compliance checks. Never store card PAN, CVV or PIN in this app.
 
-## Payments
+## Assets
+Member assets are stored in the private Neon `assets` bucket. The API records object keys in PostgreSQL and issues short-lived signed read URLs after checking account ownership. Files are not made public.
 
-The platform now contains a **Ghost Payment Sandbox** for deterministic testing without a payment provider.
+## Deployment
+The Render blueprint expects pooled and unpooled Neon connection strings plus Object Storage credentials and Function routing variables as environment secrets. The start command applies migrations before seeding and starting Express.
 
-- Payment intents are stored with unique idempotency keys.
-- Confirmation events require an HMAC signature.
-- Confirmation events are idempotent and cannot credit the same event twice.
-- Coin credit and the wallet ledger are committed atomically in one SQLite transaction.
-- `PAYMENT_MODE=sandbox` enables the sandbox confirmation endpoint outside production.
-- The sandbox is not a real UPI/card/netbanking/USDT settlement rail. It creates test settlement events only.
-- A production payment rail still requires integration with the relevant bank/card/UPI/crypto network and legal/compliance controls.
-
-### Payment stress tests
-
-`npm run test:payments` runs 1,000 atomic wallet credits.
-
-`npm run test:payments:100k` runs 100,000 atomic wallet credits and verifies the final balance and transaction count.
-
-For local sandbox confirmation, set `PAYMENT_MODE=sandbox` and `PAYMENT_HMAC_SECRET` in `.env`. Never enable the sandbox in production.
-
-## Security
-Never commit `.env`, real payment keys, production JWT secrets, or member PII. For production, move uploads to object storage, use PostgreSQL, HTTPS, a managed secrets store, and a real payment provider/webhook verifier.
-
-## Brand asset
-The supplied Ghost Club visual is represented by `public/assets/ghost-club.svg`.
-
-
-## Render deployment
-
-This repository includes `render.yaml` and a pinned Node 26 runtime.
-
-Create a Render Web Service from this repository and use the blueprint configuration. Required secret environment variables are `ADMIN_EMAIL` and `ADMIN_PASSWORD`; `JWT_SECRET` and `PAYMENT_HMAC_SECRET` are generated by the blueprint.
-
-The service exposes `/api/health` for health checks and binds Express to Render's `PORT`.
-
-### Important storage note
-
-The included free Render configuration uses the local SQLite file and local upload directory so the service can deploy without a paid disk. Render's free filesystem is ephemeral, so database/uploads can be lost when the service is redeployed or restarted. For persistent production data, use Render Postgres or a paid persistent disk and migrate the datastore before treating the service as production-grade.
+The free Render filesystem is not used for database or uploaded asset persistence. Render Free and Neon compute may scale down when idle; this setup does not guarantee always-on compute.

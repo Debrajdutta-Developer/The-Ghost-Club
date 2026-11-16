@@ -3,8 +3,8 @@ services:
     name: the-ghost-club
     runtime: node
     plan: free
-    buildCommand: npm install --no-audit --no-fund
-    startCommand: npm start
+    buildCommand: npm install --no-audit --no-fund && npm run build
+    startCommand: npm run migrate && npm start
     healthCheckPath: /api/health
     envVars:
       - key: NODE_ENV
@@ -17,11 +17,25 @@ services:
         sync: false
       - key: ADMIN_PASSWORD
         sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_URL_UNPOOLED
+        sync: false
+      - key: AWS_ACCESS_KEY_ID
+        sync: false
+      - key: AWS_SECRET_ACCESS_KEY
+        sync: false
+      - key: AWS_ENDPOINT_URL_S3
+        sync: false
+      - key: AWS_REGION
+        value: us-east-2
+      - key: NEON_STORAGE_BUCKET
+        value: assets
+      - key: NEON_BRANCH_ID
+        sync: false
+      - key: NEON_FUNCTION_HOST_SUFFIX
+        sync: false
       - key: PAYMENT_MODE
         value: production
       - key: PAYMENT_HMAC_SECRET
         generateValue: true
-      - key: DB_FILE
-        value: /var/data/ghost-club.db
-      - key: UPLOAD_DIR
-        value: /var/data/uploads

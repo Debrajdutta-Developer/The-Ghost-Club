@@ -3,24 +3,32 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
+    "build": "node --check server.js && node --check db.js && node --check object-storage.js && node --check public/app.js && node --check scripts/migrate.js && node --check scripts/seed.js && node --check scripts/verify-neon.js && node --check scripts/payment-stress.js",
     "start": "node scripts/seed.js && node server.js",
     "dev": "node --watch server.js",
+    "migrate": "node scripts/migrate.js",
     "seed": "node scripts/seed.js",
+    "verify:neon": "node scripts/verify-neon.js",
     "test": "node --test",
     "test:payments": "node scripts/payment-stress.js 1000",
     "test:payments:100k": "node scripts/payment-stress.js 100000"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.850.0",
+    "@aws-sdk/s3-request-presigner": "^3.850.0",
     "bcryptjs": "^2.4.3",
-    "better-sqlite3": "12.10.1",
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
     "express": "^5.1.0",
     "express-rate-limit": "^7.5.0",
     "helmet": "^8.0.0",
     "jsonwebtoken": "^9.0.2",
-    "multer": "^1.4.5-lts.1",
+    "multer": "^2.0.2",
+    "pg": "^8.16.3",
     "zod": "^3.24.1"
   }
 }

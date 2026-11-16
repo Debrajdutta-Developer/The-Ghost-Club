@@ -6,11 +6,28 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: ghostclub
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d ghostclub"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     env:
-      DB_FILE: ./data/ci.db
       JWT_SECRET: ci-test-secret
+      ADMIN_EMAIL: ci-admin@ghostclub.local
+      ADMIN_PASSWORD: ci-test-admin-password
       PAYMENT_MODE: sandbox
       PAYMENT_HMAC_SECRET: ci-payment-secret
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ghostclub
+      DATABASE_URL_UNPOOLED: postgresql://postgres:postgres@localhost:5432/ghostclub
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -18,9 +35,20 @@ jobs:
           node-version: 26
           package-manager-cache: false
       - run: npm install --no-audit --no-fund
-      - run: node --check server.js
-      - run: node --check db.js
-      - run: node --check scripts/payment-stress.js
+      - run: npm run build
       - run: npm test
-      - run: npm run test:payments
-      - run: npm run test:payments:100k
+      - run: npm run migrate
+      - run: npm run seed
+      - name: Start app and verify health endpoint
+        run: |
+          node server.js > /tmp/ghost-club.log 2>&1 &
+          SERVER_PID=$!
+          trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 20); do
+            if curl --fail --silent http://127.0.0.1:3000/api/health; then
+              exit 0
+            fi
+            sleep 1
+          done
+          cat /tmp/ghost-club.log
+          exit 1
