@@ -87,7 +87,9 @@ export async function googleCallback(req,res){
     return created.rows[0];
    });
   }
-  if(user.role!=="MEMBER")return res.status(403).send("This Google account is not a member account.");
+  const configuredAdmin=String(process.env.ADMIN_EMAIL||"").trim().toLowerCase();
+  if(user.role==="ADMIN"&&(!configuredAdmin||email!==configuredAdmin))return res.status(403).send("This administrator account is not authorised for Google sign-in.");
+  if(user.role!=="MEMBER"&&user.role!=="ADMIN")return res.status(403).send("This Google account is not authorised for club access.");
   const token=signToken(user,"8h"),frontend=process.env.FRONTEND_URL||`${req.protocol}://${req.get("host")}`;
   res.setHeader("Set-Cookie","ghost_oauth_state=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0");
   res.redirect(frontend+"/?oauth_token="+encodeURIComponent(token));
