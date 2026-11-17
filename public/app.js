@@ -1,7 +1,7 @@
 const API_BASE=(window.GHOST_API_BASE||"").replace(/\/$/,"");
 let token=localStorage.getItem("ghost_token"),role=localStorage.getItem("ghost_role"),currentUser=null;
 function apiUrl(path){return API_BASE+path;}
-function consumeOAuthToken(){const p=new URLSearchParams(location.search),oauthToken=p.get("oauth_token");if(!oauthToken)return false;token=oauthToken;localStorage.setItem("ghost_token",token);localStorage.setItem("ghost_role","MEMBER");history.replaceState({},document.title,location.pathname+location.hash);return true;}
+function consumeOAuthToken(){const p=new URLSearchParams(location.search),oauthToken=p.get("oauth_token");if(!oauthToken)return false;token=oauthToken;role=null;currentUser=null;localStorage.setItem("ghost_token",token);localStorage.removeItem("ghost_role");history.replaceState({},document.title,location.pathname+location.hash);return true;}
 const $=s=>document.querySelector(s);
 function openModal(html){$("#auth").innerHTML=html;$("#modal").classList.remove("hidden")}function closeModal(){$("#modal").classList.add("hidden")}
 function openAuth(type){
@@ -11,7 +11,7 @@ function openAuth(type){
 function branchLoginForm(){return `<div class="form"><p class="eyebrow">THE GHOST CLUB</p><h2>Branch Access</h2><p>Authorized branch managers only.</p><form data-submit="branchLogin"><label>Club name</label><input id="branchClub" required><label>Manager contact</label><input id="branchContact" required><label>Password</label><input id="branchPass" type="password" minlength="8" required><button class="gold-btn">Authenticate branch</button></form><div id="status"></div></div>`}
 async function branchLogin(e){e.preventDefault();$("#status").textContent="Authenticating…";try{const d=await api("/api/auth/branch-login",{method:"POST",body:JSON.stringify({clubName:$("#branchClub").value,managerContact:$("#branchContact").value,password:$("#branchPass").value})});setSession(d);closeModal();renderDashboard()}catch(err){$("#status").textContent=err.message}}
 function loginForm(type,title,sub){return `<div class="auth-grid"><div class="form"><p class="eyebrow">THE GHOST CLUB</p><h2>${title}</h2><p>${sub}. Public signup is disabled.</p><form data-submit="login" data-role="${type}"><label>Email</label><input id="email" type="email" required><label>Password</label><input id="password" type="password" required><button class="gold-btn">Authenticate</button></form>${type==="member"?`<div class="oauth-divider">OR</div><label>Invite code for first Google sign-in</label><input id="googleInvite" placeholder="GHOST-INV-..." autocomplete="off"><button type="button" class="ghost-btn" data-action="googleLogin">Continue with Google</button>`:""}<div id="status"></div></div><div class="panel"><h3>Invitation only</h3><p class="muted">Members require an active single-use invitation for first-time access. Existing members can sign in with Google.</p><button class="ghost-btn" data-action="showRegister">Redeem invite</button></div></div>`}
-async function api(path,opts={}){opts.headers={...(opts.body&&typeof opts.body==="string"?{"Content-Type":"application/json"}:{}),...(opts.headers||{}),...(token?{Authorization:"Bearer "+token}:{})};const r=await fetch(apiUrl(path),opts);const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||"Request failed");return d}
+async function api(path,opts={}){opts.headers={...(opts.body&&typeof opts.body==="string"?{"Content-Type":"application/json"}:{}),...(opts.headers||{}),...(token?{Authorization:"Bearer "+token}:{})};const r=await fetch(apiUrl(path),opts);const d=await r.json().catch(()=>({}));if(!r.ok){const error=Error(d.error||"Request failed");error.status=r.status;throw error}return d}
 async function login(e,type){e.preventDefault();$("#status").textContent="Authenticating…";try{const d=await api(type==="admin"?"/api/auth/admin-login":"/api/auth/member-login",{method:"POST",body:JSON.stringify({email:$("#email").value,password:$("#password").value})});setSession(d);closeModal();renderDashboard()}catch(err){$("#status").textContent=err.message}}
 function setSession(d){token=d.token;role=d.user.role;currentUser=d.user;localStorage.setItem("ghost_token",token);localStorage.setItem("ghost_role",role)}
 function showRegister(){openModal(`<div class="form"><p class="eyebrow">INVITE REDEMPTION</p><h2>Become a Member</h2><p>Only an active, single-use invitation can create a membership.</p><form data-submit="registerMember"><label>Invite code</label><input id="invite" required><label>Email</label><input id="regEmail" type="email" required><label>Phone</label><input id="phone" required><label>Password</label><input id="regPass" type="password" minlength="8" required><button class="gold-btn">Redeem invitation</button></form><div id="status"></div></div>`)}
@@ -25,28 +25,39 @@ function ensureAdminButton(){
 }
 async function renderDashboard(){
  if(!token)return;
- if(!currentUser)currentUser=(await api("/api/me")).user;
+ const verified=await api("/api/me");
+ currentUser=verified.user;
+ if(!currentUser)throw Error("The server did not return a user profile.");
  role=currentUser.role;
  localStorage.setItem("ghost_role",role);
  ensureAdminButton();
+ let root=document.getElementById("dashboard-root");
+ if(!root){root=document.createElement("div");root.id="dashboard-root";document.body.appendChild(root)}
+ $("#app").style.display="none";
+ root.style.display="block";
+ if(role==="ADMIN")await renderAdmin(root);
+ else if(role==="MEMBER")await renderMember(root);
+ else if(role==="BRANCH_MANAGER")renderBranch(root);
+ else throw Error("This account role is not authorised for a dashboard.");
 }
 async function openAdminPanel(){
  if(!token)return openAuth("member");
- if(!currentUser)currentUser=(await api("/api/me")).user;
- role=currentUser.role;
+ const verified=await api("/api/me");
+ currentUser=verified.user;role=currentUser.role;
  if(role!=="ADMIN"||String(currentUser.email||"").toLowerCase()!=="debrajdutta200de@gmail.com")throw Error("Admin access is restricted.");
  let root=document.getElementById("dashboard-root");
  if(!root){root=document.createElement("div");root.id="dashboard-root";document.body.appendChild(root)}
  $("#app").style.display="none";root.style.display="block";
- try{await renderAdmin(root)}catch(error){root.innerHTML=shell("Admin Panel",'<div class="panel"><h3>Could not load admin data</h3><p class="muted">'+String(error.message||"Request failed")+'</p><button class="ghost-btn" data-action="closeAdminPanel">Back to website</button></div>')}
+ try{await renderAdmin(root)}catch(error){root.innerHTML=shell("Admin Panel",'<div class="panel"><h3>Could not load admin data</h3><p class="muted">'+escapeHtml(error.message||"Request failed")+'</p><button class="ghost-btn" data-action="closeAdminPanel">Back to website</button></div>')}
 }
 function closeAdminPanel(){const root=document.getElementById("dashboard-root");if(root)root.style.display="none";$("#app").style.display=""}
-function shell(title,content){return `<div class="dashboard"><div class="dash-head"><div><p class="eyebrow">THE GHOST CLUB</p><h2 style="font-family:Cinzel;margin:4px 0">${title}</h2></div><div style="display:flex;gap:8px"><button class="ghost-btn" data-action="closeAdminPanel">Back to website</button><button class="ghost-btn" data-action="logout">Sign out</button></div></div>${content}</div>`}
-function logout(){localStorage.clear();location.reload()}
+function shell(title,content){return `<div class="dashboard"><div class="dash-head"><div><p class="eyebrow">THE GHOST CLUB · PRIVATE PORTAL</p><h2 style="font-family:Cinzel;margin:4px 0">${escapeHtml(title)}</h2></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="ghost-btn" data-action="closeAdminPanel">Back to website</button><button class="ghost-btn" data-action="logout">Sign out</button></div></div>${content}</div>`}
+function escapeHtml(value){return String(value??"").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;","\\"":"&quot;","'":"&#39;"}[ch]))}
+function logout(){localStorage.removeItem("ghost_token");localStorage.removeItem("ghost_role");token=null;role=null;currentUser=null;location.reload()}
 async function renderAdmin(root){const d=await api("/api/admin/overview");root.innerHTML=shell("Super Admin",`<div class="stats"><div class="stat">Members<b>${d.stats.members}</b></div><div class="stat">Branches<b>${d.stats.branches}</b></div><div class="stat">Inside<b>${d.stats.inside}</b></div><div class="stat">Coins<b>${d.stats.coins}</b></div></div><div class="panel-grid"><div class="panel"><h3>Generate Invite</h3><form class="form" data-submit="createInvite"><input id="invName" placeholder="Full name" required><input id="invDesig" placeholder="Designation / rank" required><input id="invContact" placeholder="Phone / email" required><button class="gold-btn">Generate single-use code</button></form><div id="inviteOut"></div></div><div class="panel"><h3>Register Branch</h3><form class="form" data-submit="createBranch"><input id="clubName" placeholder="Club name" required><input id="location" placeholder="Secret location" required><input id="mgrName" placeholder="Manager name" required><input id="mgrContact" placeholder="Manager contact" required><input id="mgrPass" type="password" minlength="8" placeholder="Manager password" required><button class="gold-btn">Register branch</button></form><div id="branchOut"></div></div></div><div class="panel" style="margin-top:18px"><h3>Live Entry / Exit Log</h3><div class="table-wrap"><table class="data-table"><thead><tr><th>Member</th><th>Branch</th><th>Entry</th><th>Exit</th><th>Status</th></tr></thead><tbody>${d.access.map(x=>`<tr><td>${x.member_name}</td><td>${x.club_name}</td><td>${x.entry_at}</td><td>${x.exit_at||"—"}</td><td>${x.exit_at?"EXITED":"INSIDE CLUB"}</td></tr>`).join("")}</tbody></table></div></div>`)}
 async function createInvite(e){e.preventDefault();try{const d=await api("/api/admin/invites",{method:"POST",body:JSON.stringify({fullName:$("#invName").value,designation:$("#invDesig").value,contact:$("#invContact").value})});$("#inviteOut").innerHTML=`<div class="status">Code: <b>${d.inviteCode}</b><br>Watermark: <b>${d.watermarkId}</b><br>Expires: ${d.expiresAt}</div>`}catch(err){$("#inviteOut").textContent=err.message}}
 async function createBranch(e){e.preventDefault();try{const d=await api("/api/admin/branches",{method:"POST",body:JSON.stringify({clubName:$("#clubName").value,secretLocation:$("#location").value,managerName:$("#mgrName").value,managerContact:$("#mgrContact").value,password:$("#mgrPass").value})});$("#branchOut").innerHTML=`<div class="status">Branch ${d.branchId} created.<br>Manager login: ${d.managerLogin}</div>`}catch(err){$("#branchOut").textContent=err.message}}
-async function renderMember(root){const c=await api("/api/member/card"),w=await api("/api/member/wallet"),assets=await api("/api/member/assets");root.innerHTML=shell("Black Card Member",digitalCardMarkup(c)+`<div class="panel-grid"><div class="panel"><h3>Wallet</h3><p class="eyebrow">AVAILABLE COINS</p><div style="font:600 42px Cinzel;color:var(--gold2)">${w.balance}</div><form class="form" data-submit="paymentIntent"><select id="payMethod"><option>UPI</option><option>CARD</option><option>NETBANKING</option><option>USDT</option></select><input id="payAmount" type="number" min="1" placeholder="Coin amount" required><button class="gold-btn">Create secure payment intent</button></form><div id="payOut"></div></div>
+async function renderMember(root){const c=await api("/api/member/card"),w=await api("/api/member/wallet"),assets=await api("/api/member/assets");root.innerHTML=shell("Member Dashboard",`<div class="panel-grid"><div class="panel"><h3>Personal Details</h3><div class="member-details"><p><span>Full name</span><strong>${escapeHtml(currentUser.fullName||c.memberName||"Not provided")}</strong></p><p><span>Email address</span><strong>${escapeHtml(currentUser.email||"Not provided")}</strong></p><p><span>Contact</span><strong>${escapeHtml(currentUser.phone||"Not provided")}</strong></p><p><span>Designation</span><strong>${escapeHtml(currentUser.designation||"Member")}</strong></p><p><span>Membership role</span><strong>MEMBER</strong></p><p><span>Member since</span><strong>${escapeHtml(currentUser.createdAt?new Date(currentUser.createdAt).toLocaleDateString():"—")}</strong></p></div></div><div class="panel"><h3>Membership Identity</h3><p class="eyebrow">SERIAL ID</p><strong>${escapeHtml(c.serialId||"PENDING")}</strong><p class="eyebrow" style="margin-top:18px">UNIQUE WATERMARK</p><strong>${escapeHtml(c.watermarkId||"PENDING")}</strong><p class="eyebrow" style="margin-top:18px">MEMBERSHIP STATUS</p><strong style="color:var(--gold-light)">ACTIVE</strong></div></div>${digitalCardMarkup(c)}<div class="panel-grid"><div class="panel"><h3>Wallet</h3><p class="eyebrow">AVAILABLE COINS</p><div style="font:600 42px Cinzel;color:var(--gold2)">${w.balance}</div><form class="form" data-submit="paymentIntent"><select id="payMethod"><option>UPI</option><option>CARD</option><option>NETBANKING</option><option>USDT</option></select><input id="payAmount" type="number" min="1" placeholder="Coin amount" required><button class="gold-btn">Create secure payment intent</button></form><div id="payOut"></div></div>
 <div class="panel"><h3>Wallet Ledger</h3><div class="table-wrap"><table class="data-table"><tbody>${w.transactions.map(t=>`<tr><td>${t.type}</td><td>${t.amount>0?"+":""}${t.amount}</td><td>${t.balance_after}</td><td>${t.created_at}</td></tr>`).join("")}</tbody></table></div></div></div>
 <div class="panel" style="margin-top:18px"><h3>Card Asset Customizer</h3><p class="muted">Upload a template, club logo or official stamp. Your unique watermark remains rendered above the card texture.</p><div class="panel-grid"><div class="form"><label>Card Template</label><input id="assetTemplate" type="file" accept="image/png,image/jpeg,image/webp"><label>Club Logo</label><input id="assetLogo" type="file" accept="image/png,image/jpeg,image/webp"><label>Official Stamp</label><input id="assetStamp" type="file" accept="image/png,image/jpeg,image/webp"><button class="gold-btn" data-action="saveAssets">Upload & apply</button><div id="assetOut"></div></div><div class="panel"><h3>Preview</h3><div id="assetPreview" class="asset-preview"></div></div></div></div>`);
 if(assets.card_template_url)document.querySelector(".digital-card-front").style.backgroundImage=`linear-gradient(135deg,rgba(7,7,9,.76),rgba(20,14,7,.72)),url('${assets.card_template_url}')`;
@@ -60,7 +71,21 @@ async function scanExit(){try{const d=await api("/api/branch/exit",{method:"POST
 async function pos(e){e.preventDefault();try{const d=await api("/api/branch/pos",{method:"POST",body:JSON.stringify({watermarkId:$("#posWm").value,amount:Number($("#posAmt").value),note:$("#posNote").value})});$("#posOut").innerHTML=`<div class="status">POS approved. New balance: ${d.balance}<br>Receipt: ${d.reference}</div>`}catch(err){$("#posOut").textContent=err.message}}
 async function cashTopup(e){e.preventDefault();try{const d=await api("/api/branch/cash-topup",{method:"POST",body:JSON.stringify({watermarkId:$("#cashWm").value,amount:Number($("#cashAmt").value)})});$("#posOut").innerHTML=`<div class="status">Cash verified. New balance: ${d.balance}<br>Receipt: ${d.receipt}</div>`}catch(err){$("#posOut").textContent=err.message}}
 consumeOAuthToken();
-if(token){renderDashboard().catch(error=>{console.error("Session check failed:",error);});}
+if(token){
+ renderDashboard().catch(error=>{
+  console.error("Session check failed:",error);
+  if(error.status===401||error.status===403){
+   localStorage.removeItem("ghost_token");localStorage.removeItem("ghost_role");token=null;role=null;currentUser=null;
+   openAuth("member");
+   const status=document.getElementById("status");if(status)status.textContent="Your session could not be verified. Please sign in again.";
+  }else{
+   let root=document.getElementById("dashboard-root");
+   if(!root){root=document.createElement("div");root.id="dashboard-root";document.body.appendChild(root)}
+   $("#app").style.display="none";root.style.display="block";
+   root.innerHTML=shell("Portal unavailable",'<div class="panel"><h3>Could not load your dashboard</h3><p class="muted">'+escapeHtml(error.message||"Please retry in a moment.")+'</p><button class="gold-btn" data-action="retryDashboard">Retry</button></div>');
+  }
+ });
+}
 
 document.addEventListener("click", (event) => {
  const el=event.target.closest("[data-action]"); if(!el)return;
@@ -68,6 +93,7 @@ document.addEventListener("click", (event) => {
   case "openAuth": openAuth("member"); break;
   case "adminPanel": openAdminPanel().catch(err=>alert(err.message)); break;
   case "closeAdminPanel": closeAdminPanel(); break;
+  case "retryDashboard": renderDashboard().catch(err=>alert(err.message)); break;
   case "googleLogin": { const invite=(document.getElementById("googleInvite")?.value||"").trim(); window.location.href=apiUrl("/api/auth/google/start"+(invite?"?inviteCode="+encodeURIComponent(invite):"")); break; }
   case "cardFlip": document.getElementById("member-card")?.classList.toggle("is-flipped"); break;
   case "cardCopy": { const value=el.dataset.copy||""; if(value){navigator.clipboard.writeText(value).then(()=>{el.textContent="Copied";setTimeout(()=>el.textContent="Copy member ID",1400)}).catch(()=>{el.textContent=value})} break; }
