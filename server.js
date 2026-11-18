@@ -21,7 +21,7 @@ app.use(helmet({
   defaultSrc:["'self'"],scriptSrc:["'self'","'unsafe-inline'"],
   styleSrc:["'self'","'unsafe-inline'","https://fonts.googleapis.com"],
   fontSrc:["'self'","https://fonts.gstatic.com","data:"],
-  imgSrc:["'self'","data:","https:"],connectSrc:["'self'"],
+  imgSrc:["'self'","data:","https:"],connectSrc:["'self'","https:"],
   objectSrc:["'none'"],baseUri:["'self'"],frameAncestors:["'self'"]
  }}
 }));
