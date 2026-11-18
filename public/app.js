@@ -30,8 +30,10 @@ function ensureAdminButton(){
 }
 async function renderDashboard(){
  if(!token)return;
- const verified=await api("/api/me");
- currentUser=verified.user;
+ if(!currentUser){
+  const verified=await api("/api/me");
+  currentUser=verified.user;
+ }
  if(!currentUser)throw Error("The server did not return a user profile.");
  role=currentUser.role;
  localStorage.setItem("ghost_role",role);
