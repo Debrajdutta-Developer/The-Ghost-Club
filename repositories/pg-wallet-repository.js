@@ -110,7 +110,7 @@ export async function createOrganizationService(userId, organizationId, input) {
     `SELECT 1 FROM organization_memberships
       WHERE organization_id=$1 AND user_id=$2 AND status='ACTIVE'
         AND membership_role IN ('OWNER','MANAGER')`,
-    [organizationId, userId]
+    [organizationId, actorUserId]
   );
   if (!access.rowCount) fail("Organization access denied", "FORBIDDEN");
   const { rows } = await query(
@@ -123,7 +123,7 @@ export async function createOrganizationService(userId, organizationId, input) {
   return rows[0];
 }
 
-export async function redeemService(userId, organizationId, serviceId, idempotencyKey) {
+export async function redeemService(actorUserId, organizationId, memberUserId, serviceId, idempotencyKey) {
   return transaction(async client => {
     const replay = await client.query(
       "SELECT * FROM service_redemptions WHERE reference=$1 LIMIT 1",
@@ -146,7 +146,7 @@ export async function redeemService(userId, organizationId, serviceId, idempoten
     );
     if (!service.rowCount) fail("Service not found or inactive", "SERVICE_NOT_FOUND");
 
-    const member = await client.query("SELECT id,coin_balance FROM users WHERE id=$1 AND role='MEMBER' FOR UPDATE", [userId]);
+    const member = await client.query("SELECT id,coin_balance FROM users WHERE id=$1 AND role='MEMBER' FOR UPDATE", [memberUserId]);
     if (!member.rowCount) fail("Member account not found", "MEMBER_NOT_FOUND");
 
     const price = Number(service.rows[0].price_coins);
@@ -160,17 +160,17 @@ export async function redeemService(userId, organizationId, serviceId, idempoten
     const groupId = crypto.randomUUID();
     const reference = randomCode("SERVICE");
 
-    const memberWallet = await ensureUserWallet(userId, client);
+    const memberWallet = await ensureUserWallet(memberUserId, client);
     const nextBalance = balance - price;
 
-    await syncUserBalance(client, userId, nextBalance);
+    await syncUserBalance(client, memberUserId, nextBalance);
     await client.query("UPDATE wallet_accounts SET coin_balance=$1 WHERE id=$2", [nextBalance, memberWallet.id]);
 
     await client.query(
       `INSERT INTO wallet_ledger
        (wallet_account_id,transaction_group_id,entry_type,amount_coins,direction,balance_after,reference,related_organization_id,created_by_user_id,metadata)
        VALUES($1,$2,'SERVICE_REDEMPTION',$3,-1,$4,$5,$6,$7,$8::jsonb)`,
-      [memberWallet.id, groupId, price, nextBalance, reference, organizationId, userId,
+      [memberWallet.id, groupId, price, nextBalance, reference, organizationId, actorUserId,
        JSON.stringify({ serviceId:String(serviceId), currency, grossAmountMinor:grossMinor })]
     );
 
@@ -178,7 +178,7 @@ export async function redeemService(userId, organizationId, serviceId, idempoten
       `INSERT INTO service_redemptions
        (organization_id,member_user_id,service_id,amount_coins,gross_amount_minor,currency,transaction_group_id,reference,created_by_user_id)
        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-      [organizationId,userId,serviceId,price,grossMinor,currency,groupId,reference,userId]
+      [organizationId,memberUserId,serviceId,price,grossMinor,currency,groupId,reference,actorUserId]
     );
 
     await client.query(
