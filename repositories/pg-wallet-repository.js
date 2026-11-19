@@ -44,6 +44,7 @@ export async function transferCoins(senderUserId, recipientUserId, amount, idemp
   if (!Number.isSafeInteger(amount) || amount <= 0) fail("Amount must be a positive whole number", "INVALID_AMOUNT");
 
   return transaction(async client => {
+    await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [idempotencyKey]);
     const replay = await client.query(
       "SELECT * FROM coin_transfers WHERE idempotency_key=$1 LIMIT 1 FOR UPDATE",
       [idempotencyKey]
@@ -125,6 +126,7 @@ export async function createOrganizationService(userId, organizationId, input) {
 
 export async function redeemService(actorUserId, organizationId, memberUserId, serviceId, idempotencyKey) {
   return transaction(async client => {
+    await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [idempotencyKey]);
     const replay = await client.query(
       "SELECT * FROM service_redemptions WHERE idempotency_key=$1 LIMIT 1",
       [idempotencyKey]
