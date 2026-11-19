@@ -9,7 +9,8 @@
     "seed": "node scripts/seed.js",
     "test": "node --test",
     "test:payments": "node scripts/payment-stress.js 1000",
-    "test:payments:100k": "node scripts/payment-stress.js 100000"
+    "test:payments:100k": "node scripts/payment-stress.js 100000",
+    "migrate:pg": "node scripts/migrate-pg.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",
