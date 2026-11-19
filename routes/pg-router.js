@@ -15,6 +15,7 @@ import {
   recordExit
 } from "../repositories/pg-wallet-repository.js";
 import { query } from "../db-pg.js";
+import { getDashboard, createExpense, listExpenses } from "../repositories/pg-dashboard-repository.js";
 
 const router = express.Router();
 const pgMode = process.env.DB_DRIVER === "postgres" && Boolean(process.env.DATABASE_URL);
@@ -195,6 +196,47 @@ router.post("/api/org/:id/exit", auth(["ORG_OWNER","ORG_MANAGER","ORG_STAFF"]), 
   } catch(e) {
     return res.status(e.code==="FORBIDDEN"?403:e.code==="NO_ACTIVE_VISIT"?404:500).json({error:e.message});
   }
+});
+
+router.get("/api/admin/dashboard", auth(["ADMIN"]), async (req,res,next) => {
+  if (!pgMode) return next();
+  try { return res.json(await getDashboard(req.user.sub, req.user.role)); }
+  catch(e) { return res.status(500).json({error:"Dashboard unavailable"}); }
+});
+
+router.get("/api/org/:id/dashboard", auth(["ADMIN","ORG_OWNER","ORG_MANAGER","ORG_STAFF"]), async (req,res,next) => {
+  if (!pgMode) return next();
+  try {
+    const result=await getDashboard(req.user.sub, req.user.role);
+    if (req.user.role !== "ADMIN") {
+      const {rows}=await query(
+        "SELECT 1 FROM organization_closure c JOIN organization_memberships m ON m.organization_id=c.ancestor_id WHERE c.descendant_id=$1 AND m.user_id=$2 AND m.status='ACTIVE' AND m.membership_role IN ('OWNER','MANAGER','STAFF')",
+        [req.params.id,req.user.sub]
+      );
+      if (!rows.length) return res.status(403).json({error:"Organization access denied"});
+    }
+    return res.json(result);
+  } catch(e) { return res.status(500).json({error:"Dashboard unavailable"}); }
+});
+
+router.get("/api/org/:id/expenses", auth(["ADMIN","ORG_OWNER","ORG_MANAGER","ORG_STAFF"]), async (req,res,next) => {
+  if (!pgMode) return next();
+  try { return res.json({expenses:await listExpenses(req.user.sub,req.user.role,req.params.id)}); }
+  catch(e) { return res.status(500).json({error:"Expenses unavailable"}); }
+});
+
+router.post("/api/org/:id/expenses", auth(["ORG_OWNER","ORG_MANAGER"]), async (req,res,next) => {
+  if (!pgMode) return next();
+  const p=z.object({
+    amountMinor:z.coerce.number().int().positive().max(1000000000000),
+    currency:z.string().length(3).transform(v=>v.toUpperCase()),
+    category:z.string().min(2).max(80),
+    description:z.string().max(500).optional(),
+    occurredAt:z.string().datetime().optional()
+  }).safeParse(req.body);
+  if (!p.success) return res.status(400).json({error:"Invalid expense details"});
+  try { return res.status(201).json({expense:await createExpense(req.user.sub,req.params.id,p.data)}); }
+  catch(e) { return res.status(e.code==="FORBIDDEN"?403:500).json({error:e.message}); }
 });
 
 export default router;
