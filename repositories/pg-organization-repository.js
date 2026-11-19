@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { query, transaction } from "../db-pg.js";
-import { randomCode } from "../utils.js";
+import { randomCode, hashValue } from "../utils.js";
+import { hashPassword } from "../auth.js";
 
 export async function createMainClubApplication(input) {
   const slug = input.proposedSlug.toLowerCase().trim();
@@ -36,11 +37,13 @@ export async function approveMainClub(applicationId,reviewerId){
   } else { await client.query("UPDATE users SET role='ORG_OWNER' WHERE id=$1 AND role IN ('MEMBER','ORG_OWNER')",[ownerUserId]); }
   const org=await client.query("INSERT INTO organizations(owner_user_id,organization_type,name,slug,country_code,base_currency,status,card_tier) VALUES($1,'MAIN_CLUB',$2,$3,$4,'INR','ACTIVE','BLACK') RETURNING *",[ownerUserId,app.proposed_name,app.proposed_slug,app.country_code]);
   const orgId=org.rows[0].id;
+  const ownerInviteCode=randomCode("OWNER");
+  await client.query("INSERT INTO invites_pg(code_hash,full_name,designation,email,phone,watermark_id,expires_at,organization_id,invited_by_user_id,invite_type) VALUES($1,$2,'Club Owner',$3,$4,$5,now()+interval '7 days',$6,$7,'ORG_OWNER')",[hashValue(ownerInviteCode),app.proposed_name+" Owner",""+app.contact_email.toLowerCase(),app.contact_phone||null,randomCode("WM"),orgId,reviewerId]);
   await client.query("INSERT INTO organization_closure(ancestor_id,descendant_id,depth) VALUES($1,$1,0) ON CONFLICT DO NOTHING",[orgId]);
   await client.query("INSERT INTO organization_memberships(organization_id,user_id,membership_role,status) VALUES($1,$2,'OWNER','ACTIVE') ON CONFLICT DO NOTHING",[orgId,ownerUserId]);
   await client.query("INSERT INTO membership_cards(user_id,organization_id,card_tier,card_number) VALUES($1,$2,'BLACK',$3)",[ownerUserId,orgId,randomCode("BLACK")]);
   await client.query("UPDATE organization_applications SET status='APPROVED',reviewed_by_user_id=$1,reviewed_at=now() WHERE id=$2",[reviewerId,applicationId]);
-  return org.rows[0];
+  return {...org.rows[0],ownerInviteCode};
  });
 }
 
@@ -52,4 +55,26 @@ export async function rejectApplication(applicationId,reviewerId,note=""){
 export async function organizationAccess(userId,organizationId){
  const {rows}=await query("SELECT 1 FROM organization_closure c JOIN organization_memberships m ON m.organization_id=c.ancestor_id WHERE c.descendant_id=$1 AND m.user_id=$2 AND m.status='ACTIVE' AND m.membership_role IN ('OWNER','MANAGER','STAFF')",[organizationId,userId]);
  return Boolean(rows[0]);
+}
+
+export async function redeemOwnerInvite(inviteCode,password){
+ return transaction(async client=>{
+  const i=await client.query("SELECT * FROM invites_pg WHERE code_hash=$1 AND invite_type='ORG_OWNER' AND redeemed_at IS NULL AND expires_at>now() FOR UPDATE",[hashValue(inviteCode.trim().toUpperCase())]);
+  if(!i.rowCount){const e=new Error("Owner invitation is invalid, expired, or already redeemed");e.code="INVITE_INVALID";throw e;}
+  const invite=i.rows[0];
+  const existing=await client.query("SELECT id FROM users WHERE email=$1 LIMIT 1",[invite.email.toLowerCase()]);
+  let userId;
+  if(existing.rowCount){
+    userId=existing.rows[0].id;
+    await client.query("UPDATE users SET role='ORG_OWNER',password_hash=$1 WHERE id=$2",[hashPassword(password),userId]);
+  } else {
+    const created=await client.query("INSERT INTO users(role,email,phone,password_hash,full_name,designation) VALUES('ORG_OWNER',$1,$2,$3,$4,'Club Owner') RETURNING id",[invite.email.toLowerCase(),invite.phone,hashPassword(password),invite.full_name]);
+    userId=created.rows[0].id;
+  }
+  await client.query("UPDATE organization_memberships SET user_id=$1 WHERE organization_id=$2 AND membership_role='OWNER' AND user_id <> $1",[userId,invite.organization_id]);
+  await client.query("UPDATE membership_cards SET user_id=$1 WHERE organization_id=$2 AND card_tier='BLACK' AND user_id <> $1",[userId,invite.organization_id]);
+  await client.query("UPDATE invites_pg SET redeemed_at=now() WHERE id=$1",[invite.id]);
+  const user=await client.query("SELECT * FROM users WHERE id=$1",[userId]);
+  return user.rows[0];
+ });
 }
