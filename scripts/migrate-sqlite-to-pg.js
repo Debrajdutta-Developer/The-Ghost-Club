@@ -99,6 +99,19 @@ async function migrate() {
       );
     }
 
+    for (const u of users) {
+      if (!u.branch_id) continue;
+      const org = await client.query("SELECT id FROM organizations WHERE slug = $1 LIMIT 1", ["legacy-branch-" + u.branch_id]);
+      if (!org.rowCount) continue;
+      const role = u.role === "BRANCH_MANAGER" ? "OWNER" : "MEMBER";
+      await client.query(
+        `INSERT INTO organization_memberships (organization_id,user_id,membership_role,status)
+         VALUES($1,$2,$3,'ACTIVE')
+         ON CONFLICT (organization_id,user_id) DO NOTHING`,
+        [org.rows[0].id,u.id,role]
+      );
+    }
+
     for (const tx of wallet) {
       const walletRow = await client.query(
         "SELECT id FROM wallet_accounts WHERE owner_user_id = $1 LIMIT 1",
