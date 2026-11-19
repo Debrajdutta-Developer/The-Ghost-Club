@@ -8,6 +8,7 @@ function mapUser(row) {
     role: row.role,
     email: row.email,
     phone: row.phone,
+    password_hash: row.password_hash,
     full_name: row.full_name,
     designation: row.designation,
     serial_id: row.serial_id,
@@ -50,7 +51,8 @@ export async function createMemberFromInvite({
   watermarkId
 }) {
   const serialId = "GHOST-" + randomCode("SERIAL").slice(-8);
-  const watermarkHash = hashValue(watermarkId);
+  const resolvedWatermark = watermarkId || null;
+  const watermarkHash = resolvedWatermark ? hashValue(resolvedWatermark) : null;
 
   return transaction(async (client) => {
     const existing = await client.query(
@@ -74,13 +76,15 @@ export async function createMemberFromInvite({
     }
 
     const i = invite.rows[0];
+    const finalWatermark = resolvedWatermark || i.watermark_id;
+    const finalWatermarkHash = hashValue(finalWatermark);
     const user = await client.query(
       `INSERT INTO users
         (role,email,phone,password_hash,full_name,designation,serial_id,watermark_id,watermark_hash)
        VALUES ('MEMBER',$1,$2,$3,$4,$5,$6,$7,$8)
        RETURNING *`,
       [email.toLowerCase(), phone, passwordHash, fullName || i.full_name,
-       designation || i.designation, serialId, watermarkId || i.watermark_id, watermarkHash]
+       designation || i.designation, serialId, finalWatermark, finalWatermarkHash]
     );
 
     await client.query(
@@ -126,7 +130,7 @@ export async function creditWelcomeCoins(userId) {
       [balance, userId]
     );
     await client.query(
-      `UPDATE wallet_accounts SET coin_balance = $1 WHERE id = $2`,
+      "UPDATE wallet_accounts SET coin_balance = $1 WHERE id = $2",
       [balance, wallet.id]
     );
     await client.query(
