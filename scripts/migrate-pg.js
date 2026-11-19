@@ -13,7 +13,9 @@ await pool.query("CREATE TABLE IF NOT EXISTS schema_migrations (filename TEXT PR
 for(const file of files){
   const already=await pool.query("SELECT 1 FROM schema_migrations WHERE filename=$1",[file]);
   if(already.rowCount) continue;
-  const sql=fs.readFileSync(path.join(dir,file),"utf8");
+  const sql=fs.readFileSync(path.join(dir,file),"utf8")
+      .replace(/^\\s*BEGIN\\s*;\\s*/i, "")
+      .replace(/\\s*COMMIT\\s*;\\s*$/i, "");
   const client=await pool.connect();
   try{
     await client.query("BEGIN");
