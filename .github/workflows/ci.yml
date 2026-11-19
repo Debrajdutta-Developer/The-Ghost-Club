@@ -28,6 +28,11 @@ jobs:
       - run: node --check repositories/pg-dashboard-repository.js
       - run: node --check db.js
       - run: node --check scripts/payment-stress.js
+      - run: node --check scripts/start.js
+      - run: node --check scripts/seed.js
+      - run: node --check scripts/migrate-pg.js
+      - run: node --check scripts/migrate-sqlite-to-pg.js
+      - run: node --check public/app.js
       - run: npm test
       - run: npm run test:payments
       - run: npm run test:payments:100k
