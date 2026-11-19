@@ -23,43 +23,6 @@ async function migrate() {
   const access = rows("access_logs");
 
   await transaction(async (client) => {
-    for (const b of branches) {
-      const existing = await client.query(
-        "SELECT id FROM organizations WHERE slug = $1 LIMIT 1",
-        ["legacy-branch-" + b.id]
-      );
-      if (existing.rowCount) continue;
-
-      const manager = await client.query(
-        "SELECT id FROM users WHERE email = $1 LIMIT 1",
-        ["branch-" + b.id + "@ghostclub.local"]
-      );
-      if (!manager.rowCount) continue;
-
-      const org = await client.query(
-        `INSERT INTO organizations
-          (owner_user_id,organization_type,name,slug,country_code,base_currency,status,card_tier)
-         VALUES($1,'MAIN_CLUB',$2,$3,'IN','INR',$4,'BLACK')
-         RETURNING id`,
-        [manager.rows[0].id, b.club_name, "legacy-branch-" + b.id, b.active ? "ACTIVE" : "SUSPENDED"]
-      );
-
-      await client.query(
-        `INSERT INTO organization_closure(ancestor_id,descendant_id,depth)
-         VALUES($1,$1,0)
-         ON CONFLICT DO NOTHING`,
-        [org.rows[0].id]
-      );
-
-      await client.query(
-        `INSERT INTO organization_memberships
-          (organization_id,user_id,membership_role,status)
-         VALUES($1,$2,'OWNER','ACTIVE')
-         ON CONFLICT (organization_id,user_id) DO NOTHING`,
-        [org.rows[0].id, manager.rows[0].id]
-      );
-    }
-
     for (const u of users) {
       await client.query(
         `INSERT INTO users
@@ -96,6 +59,43 @@ async function migrate() {
          VALUES($1,'INR',$2)
          ON CONFLICT (owner_user_id) DO UPDATE SET coin_balance=EXCLUDED.coin_balance`,
         [u.id, u.coin_balance || 0]
+      );
+    }
+
+    for (const b of branches) {
+      const existing = await client.query(
+        "SELECT id FROM organizations WHERE slug = $1 LIMIT 1",
+        ["legacy-branch-" + b.id]
+      );
+      if (existing.rowCount) continue;
+
+      const manager = await client.query(
+        "SELECT id FROM users WHERE email = $1 LIMIT 1",
+        ["branch-" + b.id + "@ghostclub.local"]
+      );
+      if (!manager.rowCount) continue;
+
+      const org = await client.query(
+        `INSERT INTO organizations
+          (owner_user_id,organization_type,name,slug,country_code,base_currency,status,card_tier)
+         VALUES($1,'MAIN_CLUB',$2,$3,'IN','INR',$4,'BLACK')
+         RETURNING id`,
+        [manager.rows[0].id, b.club_name, "legacy-branch-" + b.id, b.active ? "ACTIVE" : "SUSPENDED"]
+      );
+
+      await client.query(
+        `INSERT INTO organization_closure(ancestor_id,descendant_id,depth)
+         VALUES($1,$1,0)
+         ON CONFLICT DO NOTHING`,
+        [org.rows[0].id]
+      );
+
+      await client.query(
+        `INSERT INTO organization_memberships
+          (organization_id,user_id,membership_role,status)
+         VALUES($1,$2,'OWNER','ACTIVE')
+         ON CONFLICT (organization_id,user_id) DO NOTHING`,
+        [org.rows[0].id, manager.rows[0].id]
       );
     }
 
