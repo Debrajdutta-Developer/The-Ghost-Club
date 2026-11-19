@@ -163,7 +163,18 @@ document.addEventListener("click", (event) => {
   case "logout": logout(); break;
   case "saveAssets": saveAssets(event); break;
   case "scanExit": scanExit(); break;
+  case "refreshAdmin": { const r=document.getElementById("dashboard-root"); if(r) renderAdmin(r).catch(err=>alert(err.message)); break; }
+  case "adminQuickInvite": document.getElementById("invName")?.focus(); document.getElementById("admin-tab-overview")?.scrollIntoView({behavior:"smooth",block:"start"}); break;
  }
+});
+document.addEventListener("click", (event) => {
+ const tab=event.target.closest("[data-admin-tab]");
+ if(tab){switchAdminTab(tab.dataset.adminTab);return}
+});
+document.addEventListener("input",(event)=>{
+ if(event.target.id!=="adminMemberSearch")return;
+ const q=event.target.value.toLowerCase().trim();
+ document.querySelectorAll("#adminMembersBody tr").forEach(row=>row.style.display=row.textContent.toLowerCase().includes(q)?"":"none");
 });
 document.addEventListener("submit", (event) => {
  const form=event.target.closest("form[data-submit]"); if(!form)return;
