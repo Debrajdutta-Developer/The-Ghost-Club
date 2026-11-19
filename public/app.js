@@ -42,7 +42,14 @@ async function renderDashboard(){
  if(!root){root=document.createElement("div");root.id="dashboard-root";document.body.appendChild(root)}
  $("#app").style.display="none";
  root.style.display="block";
- if(role==="ADMIN")await renderAdmin(root);
+ if(role==="ADMIN"){
+  try{await renderPgAdmin(root)}
+  catch(error){root.innerHTML=shell("Super Admin",'<div class="panel"><h3>Could not load platform dashboard</h3><p class="muted">'+escapeHtml(error.message||"Please retry in a moment.")+'</p><button class="gold-btn" data-action="retryDashboard">Retry</button></div>')}
+ }
+ else if(role==="ORG_OWNER"||role==="ORG_MANAGER"||role==="ORG_STAFF"){
+  try{await renderOrgDashboard(root)}
+  catch(error){root.innerHTML=shell("Club Dashboard",'<div class="panel"><h3>Could not load club dashboard</h3><p class="muted">'+escapeHtml(error.message||"Please retry in a moment.")+'</p><button class="gold-btn" data-action="retryDashboard">Retry</button></div>')}
+ }
  else if(role==="MEMBER")await renderMember(root);
  else if(role==="BRANCH_MANAGER")renderBranch(root);
  else throw Error("This account role is not authorised for a dashboard.");
