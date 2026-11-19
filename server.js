@@ -11,6 +11,8 @@ import { z } from "zod";
 import { db, transaction, audit } from "./db.js";
 import { auth, hashPassword, signToken, verifyPassword } from "./auth.js";
 import { hashValue, nowIso, randomCode, safeUser } from "./utils.js";
+import { pgAdminLogin, pgUserByTokenUserId } from "./pg-auth.js";
+import { createMainClubApplication, createSubClubApplication, listPendingApplications, approveMainClub, rejectApplication, organizationAccess } from "./repositories/pg-organization-repository.js";
 dotenv.config();
 
 const app=express(), port=Number(process.env.PORT||3000), publicDir=path.resolve("public"), uploadDir=path.resolve(process.env.UPLOAD_DIR||"uploads");
@@ -41,6 +43,59 @@ const wm=z.object({watermarkId:z.string().min(8).max(40)});
 const charge=z.object({watermarkId:z.string(),amount:z.number().int().positive().max(100000),note:z.string().max(200).optional()});
 
 app.get("/api/health",(_,res)=>res.json({ok:true,service:"the-ghost-club",time:nowIso()}));
+const pgMode=process.env.DB_DRIVER==="postgres" && Boolean(process.env.DATABASE_URL);
+
+app.post("/api/pg/applications/main",async(req,res)=>{
+ if(!pgMode)return res.status(404).json({error:"PostgreSQL mode is not enabled"});
+ const p=z.object({proposedName:z.string().min(2).max(120),proposedSlug:z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).min(3).max(80),contactEmail:z.string().email(),contactPhone:z.string().min(5).max(30).optional(),countryCode:z.string().length(2)}).safeParse(req.body);
+ if(!p.success)return res.status(400).json({error:"Invalid club application"});
+ try{const application=await createMainClubApplication(p.data);res.status(201).json({applicationId:application.id,status:application.status,message:"Application submitted for Super Admin approval."});}
+ catch(e){res.status(e.code==="SLUG_EXISTS"?409:500).json({error:e.message});}
+});
+
+app.post("/api/pg/applications/sub",auth(["ORG_OWNER","ORG_MANAGER"]),(req,res)=>{
+ if(!pgMode)return res.status(404).json({error:"PostgreSQL mode is not enabled"});
+ const p=z.object({parentOrganizationId:z.coerce.bigint(),proposedName:z.string().min(2).max(120),proposedSlug:z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).min(3).max(80),contactEmail:z.string().email(),contactPhone:z.string().min(5).max(30).optional(),countryCode:z.string().length(2)}).safeParse(req.body);
+ if(!p.success)return res.status(400).json({error:"Invalid sub-club application"});
+ createSubClubApplication(req.user.sub,p.data.parentOrganizationId,p.data).then(a=>res.status(201).json({applicationId:a.id,status:a.status})).catch(e=>res.status(e.code==="FORBIDDEN"?403:e.code==="SLUG_EXISTS"?409:500).json({error:e.message}));
+});
+
+app.post("/api/auth/pg-admin-login",async(req,res)=>{
+ if(!pgMode)return res.status(404).json({error:"PostgreSQL mode is not enabled"});
+ const p=login.safeParse(req.body);if(!p.success)return res.status(400).json({error:"Invalid credentials format"});
+ const result=await pgAdminLogin(p.data.email,p.data.password);
+ if(!result)return res.status(401).json({error:"Invalid credentials"});
+ res.json(result);
+});
+
+app.get("/api/pg/me",auth(["ADMIN","ORG_OWNER","ORG_MANAGER","ORG_STAFF","MEMBER","BRANCH_MANAGER"]),async(req,res)=>{
+ if(!pgMode)return res.status(404).json({error:"PostgreSQL mode is not enabled"});
+ const u=await pgUserByTokenUserId(req.user.sub);u?res.json({user:safeUser(u)}):res.status(404).json({error:"User not found"});
+});
+
+app.get("/api/pg/admin/applications",auth(["ADMIN"]),async(req,res)=>{
+ if(!pgMode)return res.status(404).json({error:"PostgreSQL mode is not enabled"});
+ res.json({applications:await listPendingApplications()});
+});
+
+app.post("/api/pg/admin/applications/:id/approve",auth(["ADMIN"]),async(req,res)=>{
+ if(!pgMode)return res.status(404).json({error:"PostgreSQL mode is not enabled"});
+ try{const org=await approveMainClub(req.params.id,req.user.sub);res.json({organization:org});}
+ catch(e){res.status(409).json({error:e.message});}
+});
+
+app.post("/api/pg/admin/applications/:id/reject",auth(["ADMIN"]),async(req,res)=>{
+ if(!pgMode)return res.status(404).json({error:"PostgreSQL mode is not enabled"});
+ try{const result=await rejectApplication(req.params.id,req.user.sub,String(req.body?.note||""));res.json({application:result});}
+ catch(e){res.status(409).json({error:e.message});}
+});
+
+app.get("/api/pg/org/:id/access",auth(["ADMIN","ORG_OWNER","ORG_MANAGER","ORG_STAFF"]),async(req,res)=>{
+ if(!pgMode)return res.status(404).json({error:"PostgreSQL mode is not enabled"});
+ if(req.user.role!=="ADMIN" && !(await organizationAccess(req.user.sub,req.params.id)))return res.status(403).json({error:"Organization access denied"});
+ res.json({ok:true,organizationId:req.params.id});
+});
+
 
 app.post("/api/auth/admin-login",(req,res)=>{
  const p=login.safeParse(req.body);if(!p.success)return res.status(400).json({error:"Invalid credentials format"});
