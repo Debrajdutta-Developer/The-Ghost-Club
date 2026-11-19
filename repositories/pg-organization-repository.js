@@ -144,7 +144,7 @@ export async function redeemOwnerInvite(inviteCode,password){
     userId=created.rows[0].id;
   }
   await client.query("UPDATE organization_memberships SET user_id=$1 WHERE organization_id=$2 AND membership_role='OWNER' AND user_id <> $1",[userId,invite.organization_id]);
-  await client.query("UPDATE membership_cards SET user_id=$1 WHERE organization_id=$2 AND card_tier='BLACK' AND user_id <> $1",[userId,invite.organization_id]);
+  await client.query("UPDATE membership_cards SET user_id=$1 WHERE organization_id=$2 AND user_id <> $1",[userId,invite.organization_id]);
   await client.query("UPDATE invites_pg SET redeemed_at=now() WHERE id=$1",[invite.id]);
   const user=await client.query("SELECT * FROM users WHERE id=$1",[userId]);
   return user.rows[0];
