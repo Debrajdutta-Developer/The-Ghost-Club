@@ -62,7 +62,7 @@ async function openAdminPanel(){
  let root=document.getElementById("dashboard-root");
  if(!root){root=document.createElement("div");root.id="dashboard-root";document.body.appendChild(root)}
  $("#app").style.display="none";root.style.display="block";
- try{await renderAdmin(root)}catch(error){root.innerHTML=shell("Admin Panel",'<div class="panel"><h3>Could not load admin data</h3><p class="muted">'+escapeHtml(error.message||"Request failed")+'</p><button class="ghost-btn" data-action="closeAdminPanel">Back to website</button></div>')}
+ try{await renderPgAdmin(root)}catch(error){root.innerHTML=shell("Super Admin",'<div class="panel"><h3>Could not load platform data</h3><p class="muted">'+escapeHtml(error.message||"Request failed")+'</p><button class="ghost-btn" data-action="retryDashboard">Retry</button></div>')}
 }
 function closeAdminPanel(){const root=document.getElementById("dashboard-root");if(root)root.style.display="none";$("#app").style.display=""}
 function shell(title,content){return `<div class="dashboard"><div class="dash-head"><div><p class="eyebrow">THE GHOST CLUB · PRIVATE PORTAL</p><h2 style="font-family:Cinzel;margin:4px 0">${escapeHtml(title)}</h2></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="ghost-btn" data-action="closeAdminPanel">Back to website</button><button class="ghost-btn" data-action="logout">Sign out</button></div></div>${content}</div>`}
