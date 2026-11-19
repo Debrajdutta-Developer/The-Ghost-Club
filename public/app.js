@@ -168,7 +168,8 @@ document.addEventListener("click", (event) => {
  switch(el.dataset.action){
   case "openAuth": openAuth("member"); break;
   case "adminPanel": openAdminPanel().catch(err=>alert(err.message)); break;
-  case "approveApplication": approveApplication(el.dataset.id); break;\n  case "rejectApplication": rejectApplication(el.dataset.id); break;
+  case "approveApplication": approveApplication(el.dataset.id); break;
+  case "rejectApplication": rejectApplication(el.dataset.id); break;
   case "approveSubApplication": approveSubApplication(el.dataset.org,el.dataset.id); break;
   case "closeAdminPanel": closeAdminPanel(); break;
   case "retryDashboard": renderDashboard().catch(err=>alert(err.message)); break;
@@ -195,7 +196,8 @@ document.addEventListener("submit", (event) => {
   case "scanEntry": scanEntry(event); break;
   case "pos": pos(event); break;
   case "cashTopup": cashTopup(event); break;
-  case "createService": createService(event); break;\n  case "createExpense": createExpense(event); break;
+  case "createService": createService(event); break;
+  case "createExpense": createExpense(event); break;
   case "createSubClub": createSubClub(event); break;
  }
 });
