@@ -6,3 +6,12 @@
 .member-details strong{text-align:right;color:#eee7d6;font-size:12px;overflow-wrap:anywhere}
 #dashboard-root{min-height:100vh;background:var(--bg)}
 @media(max-width:600px){.member-details p{gap:10px}.member-details span,.member-details strong{font-size:10px}}
+
+.mini-chart{height:190px;display:flex;align-items:stretch;gap:4px;padding:18px 8px 4px;border:1px solid #24211b;background:#08080a;overflow:hidden}
+.chart-col{flex:1;min-width:8px;display:flex;flex-direction:column;justify-content:flex-end;gap:5px}
+.chart-bars{height:145px;display:flex;align-items:flex-end;justify-content:center;gap:2px}
+.chart-bars i,.chart-bars b{display:block;width:45%;min-height:2px;border-radius:1px}
+.chart-bars i{background:linear-gradient(180deg,#f2dfa0,#8f6d25)}
+.chart-bars b{background:linear-gradient(180deg,#77716a,#302d29)}
+.chart-col small{font-size:7px;color:#77736a;text-align:center;white-space:nowrap}
+@media(max-width:680px){.mini-chart{gap:2px}.chart-col small{font-size:6px}}
