@@ -61,6 +61,50 @@ function closeAdminPanel(){const root=document.getElementById("dashboard-root");
 function shell(title,content){return `<div class="dashboard"><div class="dash-head"><div><p class="eyebrow">THE GHOST CLUB · PRIVATE PORTAL</p><h2 style="font-family:Cinzel;margin:4px 0">${escapeHtml(title)}</h2></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="ghost-btn" data-action="closeAdminPanel">Back to website</button><button class="ghost-btn" data-action="logout">Sign out</button></div></div>${content}</div>`}
 function escapeHtml(value){return String(value??"").replace(/[&<>"']/g,ch=>ch==="&"?"&amp;":ch==="<"?"&lt;":ch===">"?"&gt;":ch.charCodeAt(0)===34?"&quot;":"&#39;")}
 function logout(){localStorage.removeItem("ghost_token");localStorage.removeItem("ghost_role");token=null;role=null;currentUser=null;location.reload()}
+
+function moneyMinor(v,currency="INR"){const n=Number(v||0);return currency==="INR"?"₹"+(n/100).toLocaleString("en-IN",{minimumFractionDigits:2}):currency+" "+(n/100).toLocaleString("en-US",{minimumFractionDigits:2})}
+function dashboardStats(d){const s=d.stats||{};return `<div class="stats"><div class="stat">Organizations<b>${s.organizations??0}</b></div><div class="stat">Members<b>${s.members??0}</b></div><div class="stat">Inside<b>${s.inside??0}</b></div><div class="stat">Entries<b>${s.entries??0}</b></div></div><div class="stats"><div class="stat">Service Income<b>${moneyMinor(s.serviceIncomeMinor)}</b></div><div class="stat">Platform 3%<b>${moneyMinor(s.platformCommissionMinor)}</b></div><div class="stat">Expenses<b>${moneyMinor(s.expensesMinor)}</b></div><div class="stat">Net<b>${moneyMinor(s.netAfterCommissionAndExpenses)}</b></div></div>`}
+function dailyTable(d){return `<div class="panel" style="margin-top:18px"><h3>30-Day Performance</h3><div class="table-wrap"><table class="data-table"><thead><tr><th>Date</th><th>Service Income</th><th>Expenses</th><th>Entries</th></tr></thead><tbody>${(d.daily||[]).map(x=>`<tr><td>${escapeHtml(x.day)}</td><td>${moneyMinor(x.serviceIncomeMinor)}</td><td>${moneyMinor(x.expenseAmountMinor)}</td><td>${x.entryCount}</td></tr>`).join("")}</tbody></table></div></div>`}
+async function renderPgAdmin(root){
+ const d=await api("/api/admin/dashboard");
+ let apps={applications:[]};
+ try{apps=await api("/api/pg/admin/applications")}catch{}
+ root.innerHTML=shell("Super Admin",dashboardStats(d)+dailyTable(d)+`
+ <div class="panel" style="margin-top:18px"><h3>Club Applications</h3><div class="table-wrap"><table class="data-table"><thead><tr><th>Club</th><th>Type</th><th>Applicant</th><th>Status</th><th>Action</th></tr></thead><tbody>
+ ${(apps.applications||[]).map(a=>`<tr><td>${escapeHtml(a.proposed_name)}</td><td>${escapeHtml(a.application_type)}</td><td>${escapeHtml(a.applicant_name||a.contact_email)}</td><td>${escapeHtml(a.status)}</td><td>${a.status==="PENDING"?`<button class="ghost-btn" data-action="approveApplication" data-id="${a.id}">Approve</button> <button class="ghost-btn" data-action="rejectApplication" data-id="${a.id}">Reject</button>`:"—"}</td></tr>`).join("")}</tbody></table></div></div>`);
+}
+async function approveApplication(id){
+ try{const d=await api("/api/pg/admin/applications/"+encodeURIComponent(id)+"/approve",{method:"POST"});alert("Club approved. Owner invitation: "+d.organization.ownerInviteCode);await renderPgAdmin(document.getElementById("dashboard-root"))}
+ catch(e){alert(e.message)}
+}
+async function rejectApplication(id){
+ const note=prompt("Reason for rejection (optional):","");if(note===null)return;
+ try{await api("/api/pg/admin/applications/"+encodeURIComponent(id)+"/reject",{method:"POST",body:JSON.stringify({note})});await renderPgAdmin(document.getElementById("dashboard-root"))}
+ catch(e){alert(e.message)}
+}
+async function renderOrgDashboard(root){
+ const card=await api("/api/member/card").catch(()=>({}));
+ let orgId=card.organization?.id||currentUser.organizationId||currentUser.branchId;
+ if(!orgId){
+   const me=await api("/api/me");currentUser=me.user;orgId=currentUser.organizationId||currentUser.branchId;
+ }
+ if(!orgId) throw Error("No organization is linked to this owner account.");
+ const d=await api("/api/org/"+encodeURIComponent(orgId)+"/dashboard");
+ const services=await api("/api/org/"+encodeURIComponent(orgId)+"/services").catch(()=>({services:[]}));
+ const expenses=await api("/api/org/"+encodeURIComponent(orgId)+"/expenses").catch(()=>({expenses:[]}));
+ root.innerHTML=shell("Club Owner Dashboard",dashboardStats(d)+dailyTable(d)+`
+ <div class="panel-grid">
+ <div class="panel"><h3>Services</h3><form class="form" data-submit="createService"><input id="serviceName" placeholder="Service / product name" required><input id="servicePrice" type="number" min="1" placeholder="Coin price" required><input id="serviceDesc" placeholder="Description"><button class="gold-btn">Add service</button></form><div id="serviceOut"></div><div class="table-wrap" style="margin-top:15px"><table class="data-table"><tbody>${(services.services||[]).map(s=>`<tr><td>${escapeHtml(s.name)}</td><td>${s.price_coins} coins</td><td>${s.active?"ACTIVE":"OFF"}</td></tr>`).join("")}</tbody></table></div></div>
+ <div class="panel"><h3>Manual Expense</h3><form class="form" data-submit="createExpense"><input id="expenseAmount" type="number" min="1" step="0.01" placeholder="Amount in ₹" required><input id="expenseCategory" placeholder="Category" required><input id="expenseDesc" placeholder="Description"><button class="gold-btn">Record expense</button></form><div id="expenseOut"></div></div>
+ </div>
+ <div class="panel" style="margin-top:18px"><h3>Recent Expenses</h3><div class="table-wrap"><table class="data-table"><thead><tr><th>Date</th><th>Category</th><th>Description</th><th>Amount</th></tr></thead><tbody>${(expenses.expenses||[]).map(x=>`<tr><td>${escapeHtml(x.occurred_at)}</td><td>${escapeHtml(x.category)}</td><td>${escapeHtml(x.description||"")}</td><td>${moneyMinor(x.amount_minor,x.currency)}</td></tr>`).join("")}</tbody></table></div></div>`);
+}
+async function createService(e){
+ e.preventDefault();try{const orgId=(await api("/api/member/card")).organization.id;const d=await api("/api/org/"+orgId+"/services",{method:"POST",body:JSON.stringify({name:$("#serviceName").value,priceCoins:Number($("#servicePrice").value),description:$("#serviceDesc").value})});$("#serviceOut").innerHTML='<div class="status">Service created: '+escapeHtml(d.service.name)+'</div>';await renderOrgDashboard(document.getElementById("dashboard-root"))}catch(err){$("#serviceOut").textContent=err.message}
+}
+async function createExpense(e){
+ e.preventDefault();try{const card=await api("/api/member/card");const amount=Math.round(Number($("#expenseAmount").value)*100);const d=await api("/api/org/"+card.organization.id+"/expenses",{method:"POST",body:JSON.stringify({amountMinor:amount,currency:"INR",category:$("#expenseCategory").value,description:$("#expenseDesc").value})});$("#expenseOut").innerHTML='<div class="status">Expense recorded: '+moneyMinor(d.expense.amount_minor)+'</div>';await renderOrgDashboard(document.getElementById("dashboard-root"))}catch(err){$("#expenseOut").textContent=err.message}
+}
 async function renderAdmin(root){const d=await api("/api/admin/overview");root.innerHTML=shell("Super Admin",`<div class="stats"><div class="stat">Members<b>${d.stats.members}</b></div><div class="stat">Branches<b>${d.stats.branches}</b></div><div class="stat">Inside<b>${d.stats.inside}</b></div><div class="stat">Coins<b>${d.stats.coins}</b></div></div><div class="panel-grid"><div class="panel"><h3>Generate Invite</h3><form class="form" data-submit="createInvite"><input id="invName" placeholder="Full name" required><input id="invDesig" placeholder="Designation / rank" required><input id="invContact" placeholder="Phone / email" required><button class="gold-btn">Generate single-use code</button></form><div id="inviteOut"></div></div><div class="panel"><h3>Register Branch</h3><form class="form" data-submit="createBranch"><input id="clubName" placeholder="Club name" required><input id="location" placeholder="Secret location" required><input id="mgrName" placeholder="Manager name" required><input id="mgrContact" placeholder="Manager contact" required><input id="mgrPass" type="password" minlength="8" placeholder="Manager password" required><button class="gold-btn">Register branch</button></form><div id="branchOut"></div></div></div><div class="panel" style="margin-top:18px"><h3>Live Entry / Exit Log</h3><div class="table-wrap"><table class="data-table"><thead><tr><th>Member</th><th>Branch</th><th>Entry</th><th>Exit</th><th>Status</th></tr></thead><tbody>${d.access.map(x=>`<tr><td>${x.member_name}</td><td>${x.club_name}</td><td>${x.entry_at}</td><td>${x.exit_at||"—"}</td><td>${x.exit_at?"EXITED":"INSIDE CLUB"}</td></tr>`).join("")}</tbody></table></div></div>`)}
 async function createInvite(e){e.preventDefault();try{const d=await api("/api/admin/invites",{method:"POST",body:JSON.stringify({fullName:$("#invName").value,designation:$("#invDesig").value,contact:$("#invContact").value})});$("#inviteOut").innerHTML=`<div class="status">Code: <b>${d.inviteCode}</b><br>Watermark: <b>${d.watermarkId}</b><br>Expires: ${d.expiresAt}</div>`}catch(err){$("#inviteOut").textContent=err.message}}
 async function createBranch(e){e.preventDefault();try{const d=await api("/api/admin/branches",{method:"POST",body:JSON.stringify({clubName:$("#clubName").value,secretLocation:$("#location").value,managerName:$("#mgrName").value,managerContact:$("#mgrContact").value,password:$("#mgrPass").value})});$("#branchOut").innerHTML=`<div class="status">Branch ${d.branchId} created.<br>Manager login: ${d.managerLogin}</div>`}catch(err){$("#branchOut").textContent=err.message}}
@@ -99,7 +143,7 @@ document.addEventListener("click", (event) => {
  const el=event.target.closest("[data-action]"); if(!el)return;
  switch(el.dataset.action){
   case "openAuth": openAuth("member"); break;
-  case "adminPanel": openAdminPanel().catch(err=>alert(err.message)); break;
+  case "adminPanel": openAdminPanel().catch(err=>alert(err.message)); break;\n  case "approveApplication": approveApplication(el.dataset.id); break;\n  case "rejectApplication": rejectApplication(el.dataset.id); break;
   case "closeAdminPanel": closeAdminPanel(); break;
   case "retryDashboard": renderDashboard().catch(err=>alert(err.message)); break;
   case "googleLogin": { const invite=(document.getElementById("googleInvite")?.value||"").trim(); window.location.href=apiUrl("/api/auth/google/start"+(invite?"?inviteCode="+encodeURIComponent(invite):"")); break; }
@@ -124,6 +168,6 @@ document.addEventListener("submit", (event) => {
   case "paymentIntent": paymentIntent(event); break;
   case "scanEntry": scanEntry(event); break;
   case "pos": pos(event); break;
-  case "cashTopup": cashTopup(event); break;
+  case "cashTopup": cashTopup(event); break;\n  case "createService": createService(event); break;\n  case "createExpense": createExpense(event); break;
  }
 });
