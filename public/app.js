@@ -90,21 +90,38 @@ async function rejectApplication(id){
  catch(e){alert(e.message)}
 }
 async function renderOrgDashboard(root){
- const card=await api("/api/member/card").catch(()=>({}));
- let orgId=card.organization?.id||currentUser.organizationId||currentUser.branchId;
- if(!orgId){
-   const me=await api("/api/me");currentUser=me.user;orgId=currentUser.organizationId||currentUser.branchId;
- }
+ const card=await api("/api/member/card");
+ const orgId=card.organization?.id||currentUser.organizationId;
  if(!orgId) throw Error("No organization is linked to this owner account.");
  const d=await api("/api/org/"+encodeURIComponent(orgId)+"/dashboard");
  const services=await api("/api/org/"+encodeURIComponent(orgId)+"/services").catch(()=>({services:[]}));
  const expenses=await api("/api/org/"+encodeURIComponent(orgId)+"/expenses").catch(()=>({expenses:[]}));
+ const applications=role==="ORG_OWNER"?await api("/api/pg/org/"+encodeURIComponent(orgId)+"/applications").catch(()=>({applications:[]})):({applications:[]});
  root.innerHTML=shell("Club Owner Dashboard",dashboardStats(d)+dailyTable(d)+`
  <div class="panel-grid">
+ <div class="panel"><h3>Sub-Club Applications</h3>
+ <form class="form" data-submit="createSubClub"><input id="subName" placeholder="Proposed sub-club name" required><input id="subSlug" placeholder="unique-url-slug" pattern="[a-z0-9]+(-[a-z0-9]+)*" required><input id="subEmail" type="email" placeholder="Proposed owner's email" required><input id="subPhone" placeholder="Owner phone (optional)"><input id="subCountry" value="IN" maxlength="2" placeholder="Country code" required><button class="gold-btn">Submit sub-club application</button></form><div id="subAppOut"></div>
+ <h4>Pending applications</h4><div class="table-wrap"><table class="data-table"><tbody>${(applications.applications||[]).map(a=>`<tr><td>${escapeHtml(a.proposed_name)}</td><td>${escapeHtml(a.contact_email)}</td><td><button class="gold-btn" data-action="approveSubApplication" data-org="${orgId}" data-id="${a.id}">Approve</button></td></tr>`).join("")||"<tr><td>No pending applications</td></tr>"}</tbody></table></div></div>
  <div class="panel"><h3>Services</h3><form class="form" data-submit="createService"><input id="serviceName" placeholder="Service / product name" required><input id="servicePrice" type="number" min="1" placeholder="Coin price" required><input id="serviceDesc" placeholder="Description"><button class="gold-btn">Add service</button></form><div id="serviceOut"></div><div class="table-wrap" style="margin-top:15px"><table class="data-table"><tbody>${(services.services||[]).map(s=>`<tr><td>${escapeHtml(s.name)}</td><td>${s.price_coins} coins</td><td>${s.active?"ACTIVE":"OFF"}</td></tr>`).join("")}</tbody></table></div></div>
  <div class="panel"><h3>Manual Expense</h3><form class="form" data-submit="createExpense"><input id="expenseAmount" type="number" min="1" step="0.01" placeholder="Amount in ₹" required><input id="expenseCategory" placeholder="Category" required><input id="expenseDesc" placeholder="Description"><button class="gold-btn">Record expense</button></form><div id="expenseOut"></div></div>
  </div>
  <div class="panel" style="margin-top:18px"><h3>Recent Expenses</h3><div class="table-wrap"><table class="data-table"><thead><tr><th>Date</th><th>Category</th><th>Description</th><th>Amount</th></tr></thead><tbody>${(expenses.expenses||[]).map(x=>`<tr><td>${escapeHtml(x.occurred_at)}</td><td>${escapeHtml(x.category)}</td><td>${escapeHtml(x.description||"")}</td><td>${moneyMinor(x.amount_minor,x.currency)}</td></tr>`).join("")}</tbody></table></div></div>`);
+}
+async function createSubClub(e){
+ e.preventDefault();
+ try{
+  const card=await api("/api/member/card");
+  const d=await api("/api/pg/applications/sub",{method:"POST",body:JSON.stringify({parentOrganizationId:card.organization.id,proposedName:$("#subName").value,proposedSlug:$("#subSlug").value,contactEmail:$("#subEmail").value,contactPhone:$("#subPhone").value||undefined,countryCode:$("#subCountry").value.toUpperCase()})});
+  $("#subAppOut").textContent="Application submitted for parent owner review. ID: "+d.applicationId;
+  await renderOrgDashboard(document.getElementById("dashboard-root"));
+ }catch(err){$("#subAppOut").textContent=err.message}
+}
+async function approveSubApplication(orgId,id){
+ try{
+  const d=await api("/api/pg/org/"+encodeURIComponent(orgId)+"/applications/"+encodeURIComponent(id)+"/approve",{method:"POST"});
+  alert("Sub-Club approved. Give this one-time owner invitation securely to the approved owner: "+d.organization.ownerInviteCode);
+  await renderOrgDashboard(document.getElementById("dashboard-root"));
+ }catch(err){alert(err.message)}
 }
 async function createService(e){
  e.preventDefault();try{const orgId=(await api("/api/member/card")).organization.id;const d=await api("/api/org/"+orgId+"/services",{method:"POST",body:JSON.stringify({name:$("#serviceName").value,priceCoins:Number($("#servicePrice").value),description:$("#serviceDesc").value})});$("#serviceOut").innerHTML='<div class="status">Service created: '+escapeHtml(d.service.name)+'</div>';await renderOrgDashboard(document.getElementById("dashboard-root"))}catch(err){$("#serviceOut").textContent=err.message}
@@ -150,7 +167,9 @@ document.addEventListener("click", (event) => {
  const el=event.target.closest("[data-action]"); if(!el)return;
  switch(el.dataset.action){
   case "openAuth": openAuth("member"); break;
-  case "adminPanel": openAdminPanel().catch(err=>alert(err.message)); break;\n  case "approveApplication": approveApplication(el.dataset.id); break;\n  case "rejectApplication": rejectApplication(el.dataset.id); break;
+  case "adminPanel": openAdminPanel().catch(err=>alert(err.message)); break;
+  case "approveApplication": approveApplication(el.dataset.id); break;\n  case "rejectApplication": rejectApplication(el.dataset.id); break;
+  case "approveSubApplication": approveSubApplication(el.dataset.org,el.dataset.id); break;
   case "closeAdminPanel": closeAdminPanel(); break;
   case "retryDashboard": renderDashboard().catch(err=>alert(err.message)); break;
   case "googleLogin": { const invite=(document.getElementById("googleInvite")?.value||"").trim(); window.location.href=apiUrl("/api/auth/google/start"+(invite?"?inviteCode="+encodeURIComponent(invite):"")); break; }
@@ -175,6 +194,8 @@ document.addEventListener("submit", (event) => {
   case "paymentIntent": paymentIntent(event); break;
   case "scanEntry": scanEntry(event); break;
   case "pos": pos(event); break;
-  case "cashTopup": cashTopup(event); break;\n  case "createService": createService(event); break;\n  case "createExpense": createExpense(event); break;
+  case "cashTopup": cashTopup(event); break;
+  case "createService": createService(event); break;\n  case "createExpense": createExpense(event); break;
+  case "createSubClub": createSubClub(event); break;
  }
 });
