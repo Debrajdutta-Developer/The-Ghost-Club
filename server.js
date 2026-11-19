@@ -80,8 +80,65 @@ app.post("/api/admin/invites",auth(["ADMIN"]),(req,res)=>{
  audit(req.user.sub,"INVITE_CREATED","INVITE",r.lastInsertRowid);res.status(201).json({inviteCode:code,watermarkId:watermark,expiresAt:expires,fullName:p.data.fullName});
 });
 app.get("/api/admin/overview",auth(["ADMIN"]),(req,res)=>{
- const stats={members:db.prepare("SELECT COUNT(*) c FROM users WHERE role='MEMBER'").get().c,branches:db.prepare("SELECT COUNT(*) c FROM branches WHERE active=1").get().c,inside:db.prepare("SELECT COUNT(*) c FROM access_logs WHERE exit_at IS NULL").get().c,coins:db.prepare("SELECT COALESCE(SUM(coin_balance),0) c FROM users WHERE role='MEMBER'").get().c};
- const access=db.prepare("SELECT a.*,u.full_name member_name,b.club_name FROM access_logs a JOIN users u ON u.id=a.member_id JOIN branches b ON b.id=a.branch_id ORDER BY a.id DESC LIMIT 50").all();res.json({stats,access});
+ const stats={
+  members:db.prepare("SELECT COUNT(*) c FROM users WHERE role='MEMBER'").get().c,
+  branches:db.prepare("SELECT COUNT(*) c FROM branches WHERE active=1").get().c,
+  inside:db.prepare("SELECT COUNT(*) c FROM access_logs WHERE exit_at IS NULL").get().c,
+  coins:db.prepare("SELECT COALESCE(SUM(coin_balance),0) c FROM users WHERE role='MEMBER'").get().c
+ };
+ const access=db.prepare("SELECT a.*,u.full_name member_name,b.club_name FROM access_logs a JOIN users u ON u.id=a.member_id JOIN branches b ON b.id=a.branch_id ORDER BY a.id DESC LIMIT 50").all();
+ res.json({stats,access});
+});
+app.get("/api/admin/dashboard",auth(["ADMIN"]),(req,res)=>{
+ const stats={
+  members:db.prepare("SELECT COUNT(*) c FROM users WHERE role='MEMBER'").get().c,
+  activeMembers:db.prepare("SELECT COUNT(*) c FROM users WHERE role='MEMBER' AND coin_balance>=0").get().c,
+  branches:db.prepare("SELECT COUNT(*) c FROM branches WHERE active=1").get().c,
+  inside:db.prepare("SELECT COUNT(*) c FROM access_logs WHERE exit_at IS NULL").get().c,
+  coins:db.prepare("SELECT COALESCE(SUM(coin_balance),0) c FROM users WHERE role='MEMBER'").get().c,
+  pendingInvites:db.prepare("SELECT COUNT(*) c FROM invites WHERE redeemed_at IS NULL AND datetime(expires_at)>datetime('now')").get().c,
+  paymentPending:db.prepare("SELECT COUNT(*) c FROM payment_intents WHERE status='PENDING'").get().c,
+  paymentVolume:db.prepare("SELECT COALESCE(SUM(CASE WHEN status='CONFIRMED' THEN amount ELSE 0 END),0) c FROM payment_intents").get().c
+ };
+ const daily=db.prepare(`
+  SELECT date(created_at) day,
+   COALESCE(SUM(CASE WHEN amount>0 THEN amount ELSE 0 END),0) credits,
+   COALESCE(SUM(CASE WHEN amount<0 THEN -amount ELSE 0 END),0) debits,
+   COUNT(*) transactions
+  FROM wallet_transactions
+  WHERE datetime(created_at)>=datetime('now','-13 days')
+  GROUP BY date(created_at) ORDER BY day
+ `).all();
+ const branches=db.prepare(`
+  SELECT b.id,b.club_name,b.manager_name,b.active,
+   (SELECT COUNT(*) FROM users u WHERE u.branch_id=b.id AND u.role='BRANCH_MANAGER') managers,
+   (SELECT COUNT(*) FROM access_logs a WHERE a.branch_id=b.id AND date(a.entry_at)=date('now')) todayEntries,
+   (SELECT COUNT(*) FROM access_logs a WHERE a.branch_id=b.id AND a.exit_at IS NULL) inside
+  FROM branches b ORDER BY todayEntries DESC,b.id DESC
+ `).all();
+ const members=db.prepare(`
+  SELECT u.id,u.full_name,u.designation,u.serial_id,u.watermark_id,u.coin_balance,u.created_at,
+   (SELECT COUNT(*) FROM access_logs a WHERE a.member_id=u.id) visits
+  FROM users u WHERE u.role='MEMBER' ORDER BY u.created_at DESC LIMIT 30
+ `).all();
+ const payments=db.prepare(`
+  SELECT p.reference,p.amount,p.method,p.status,p.provider,p.created_at,u.full_name
+  FROM payment_intents p JOIN users u ON u.id=p.member_id
+  ORDER BY p.id DESC LIMIT 25
+ `).all();
+ const audit=db.prepare(`
+  SELECT a.action,a.entity_type,a.entity_id,a.created_at,
+   COALESCE(u.full_name,u.email,'SYSTEM') actor
+  FROM audit_logs a LEFT JOIN users u ON u.id=a.actor_user_id
+  ORDER BY a.id DESC LIMIT 30
+ `).all();
+ const access=db.prepare(`
+  SELECT a.id,a.entry_at,a.exit_at,u.full_name member_name,b.club_name,
+   CASE WHEN a.exit_at IS NULL THEN 'INSIDE' ELSE 'EXITED' END status
+  FROM access_logs a JOIN users u ON u.id=a.member_id JOIN branches b ON b.id=a.branch_id
+  ORDER BY a.id DESC LIMIT 50
+ `).all();
+ res.json({stats,daily,branches,members,payments,audit,access});
 });
 app.post("/api/admin/branches",auth(["ADMIN"]),(req,res)=>{
  const p=branch.safeParse(req.body);if(!p.success)return res.status(400).json({error:"Invalid branch details"});
