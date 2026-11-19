@@ -21,6 +21,14 @@ services:
         value: production
       - key: PAYMENT_HMAC_SECRET
         generateValue: true
+      - key: DB_DRIVER
+        value: sqlite
+      - key: DATABASE_URL
+        sync: false
+      - key: PGSSL
+        value: require
+      - key: PG_POOL_MAX
+        value: "10"
       - key: DB_FILE
         value: /var/data/ghost-club.db
       - key: UPLOAD_DIR
