@@ -13,6 +13,7 @@ import { auth, hashPassword, signToken, verifyPassword } from "./auth.js";
 import { hashValue, nowIso, randomCode, safeUser } from "./utils.js";
 import { pgAdminLogin, pgUserByTokenUserId } from "./pg-auth.js";
 import { createMainClubApplication, createSubClubApplication, listPendingApplications, approveMainClub, rejectApplication, organizationAccess, redeemOwnerInvite } from "./repositories/pg-organization-repository.js";
+import pgRouter from "./routes/pg-router.js";
 dotenv.config();
 
 const app=express(), port=Number(process.env.PORT||3000), publicDir=path.resolve("public"), uploadDir=path.resolve(process.env.UPLOAD_DIR||"uploads");
@@ -33,6 +34,7 @@ app.use(cors({ origin: process.env.CORS_ORIGIN || true, credentials: false }));
 app.use(express.json({limit:"1mb"}));
 app.use(rateLimit({windowMs:15*60*1000,limit:300,standardHeaders:true,legacyHeaders:false}));
 app.use(express.static(publicDir));
+app.use(pgRouter);
 
 const upload=multer({dest:uploadDir,limits:{fileSize:5*1024*1024},fileFilter:(_,f,cb)=>cb(null,/^image\/(png|jpeg|webp)$/.test(f.mimetype))});
 const login=z.object({email:z.string().email(),password:z.string().min(8).max(128)});
