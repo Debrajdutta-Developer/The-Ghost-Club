@@ -110,7 +110,7 @@ export async function createOrganizationService(userId, organizationId, input) {
     `SELECT 1 FROM organization_memberships
       WHERE organization_id=$1 AND user_id=$2 AND status='ACTIVE'
         AND membership_role IN ('OWNER','MANAGER')`,
-    [organizationId, actorUserId]
+    [organizationId, userId]
   );
   if (!access.rowCount) fail("Organization access denied", "FORBIDDEN");
   const { rows } = await query(
@@ -126,7 +126,7 @@ export async function createOrganizationService(userId, organizationId, input) {
 export async function redeemService(actorUserId, organizationId, memberUserId, serviceId, idempotencyKey) {
   return transaction(async client => {
     const replay = await client.query(
-      "SELECT * FROM service_redemptions WHERE reference=$1 LIMIT 1",
+      "SELECT * FROM service_redemptions WHERE idempotency_key=$1 LIMIT 1",
       [idempotencyKey]
     );
     if (replay.rowCount) return { ...replay.rows[0], replayed:true };
@@ -136,7 +136,7 @@ export async function redeemService(actorUserId, organizationId, memberUserId, s
         JOIN organization_memberships m ON m.organization_id=c.ancestor_id
        WHERE c.descendant_id=$1 AND m.user_id=$2 AND m.status='ACTIVE'
          AND m.membership_role IN ('OWNER','MANAGER','STAFF')`,
-      [organizationId, userId]
+      [organizationId, actorUserId]
     );
     if (!access.rowCount) fail("Organization access denied", "FORBIDDEN");
 
@@ -176,9 +176,9 @@ export async function redeemService(actorUserId, organizationId, memberUserId, s
 
     await client.query(
       `INSERT INTO service_redemptions
-       (organization_id,member_user_id,service_id,amount_coins,gross_amount_minor,currency,transaction_group_id,reference,created_by_user_id)
-       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-      [organizationId,memberUserId,serviceId,price,grossMinor,currency,groupId,reference,actorUserId]
+       (organization_id,member_user_id,service_id,amount_coins,gross_amount_minor,currency,transaction_group_id,reference,created_by_user_id,idempotency_key)
+       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+      [organizationId,memberUserId,serviceId,price,grossMinor,currency,groupId,reference,actorUserId,idempotencyKey]
     );
 
     await client.query(
@@ -213,7 +213,7 @@ export async function recordEntry(userId, organizationId, memberUserId, entryCos
     if (!member.rowCount) fail("Member not found", "MEMBER_NOT_FOUND");
 
     const balance = Number(member.rows[0].coin_balance);
-    if (balance < entryCost) fail("Member needs at least 100 coins", "INSUFFICIENT_COINS");
+    if (balance < entryCost) fail("Member needs at least " + entryCost + " coins", "INSUFFICIENT_COINS");
     const nextBalance = balance - entryCost;
     const wallet = await ensureUserWallet(memberUserId, client);
     const groupId = crypto.randomUUID();
