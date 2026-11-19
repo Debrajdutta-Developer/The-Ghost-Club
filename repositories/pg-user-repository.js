@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { query, transaction } from "../db-pg.js";
 import { hashValue, randomCode } from "../utils.js";
 
