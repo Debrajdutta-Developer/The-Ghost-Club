@@ -9,7 +9,7 @@ async function accessibleOrgIds(userId, role) {
   return rows.map(r => r.id);
 }
 
-function inClause(ids) { return ids.map((_, i) => "$" + (i + 1)).join(","); }
+function inClause(ids, offset=0) { return ids.map((_, i) => "$" + (i + 1 + offset)).join(","); }
 
 export async function getDashboard(userId, role) {
   const orgIds = await accessibleOrgIds(userId, role);
@@ -25,7 +25,7 @@ export async function getDashboard(userId, role) {
     query("SELECT COALESCE(SUM(amount_minor),0)::bigint AS amount FROM expenses" + filter, params),
     query("SELECT COUNT(*)::int AS count FROM organization_access_logs" + filter, params),
     query(
-      "SELECT day::date AS day, COALESCE(service_income,0)::bigint AS service_income, COALESCE(expense_amount,0)::bigint AS expense_amount, COALESCE(entry_count,0)::int AS entry_count FROM (SELECT generate_series(CURRENT_DATE - INTERVAL '29 days', CURRENT_DATE, INTERVAL '1 day') AS day) d LEFT JOIN (SELECT created_at::date AS day, SUM(gross_amount_minor) AS service_income FROM service_redemptions WHERE status='COMPLETED'" + (orgIds ? " AND organization_id IN (" + inClause(orgIds) + ")" : "") + " GROUP BY created_at::date) s USING(day) LEFT JOIN (SELECT occurred_at::date AS day, SUM(amount_minor) AS expense_amount FROM expenses" + (orgIds ? " WHERE organization_id IN (" + inClause(orgIds) + ")" : "") + " GROUP BY occurred_at::date) e USING(day) LEFT JOIN (SELECT entry_at::date AS day, COUNT(*) AS entry_count FROM organization_access_logs" + (orgIds ? " WHERE organization_id IN (" + inClause(orgIds) + ")" : "") + " GROUP BY entry_at::date) a USING(day) ORDER BY day",
+      "SELECT day::date AS day, COALESCE(service_income,0)::bigint AS service_income, COALESCE(expense_amount,0)::bigint AS expense_amount, COALESCE(entry_count,0)::int AS entry_count FROM (SELECT generate_series(CURRENT_DATE - INTERVAL '29 days', CURRENT_DATE, INTERVAL '1 day') AS day) d LEFT JOIN (SELECT created_at::date AS day, SUM(gross_amount_minor) AS service_income FROM service_redemptions WHERE status='COMPLETED'" + (orgIds ? " AND organization_id IN (" + inClause(orgIds,0) + ")" : "") + " GROUP BY created_at::date) s USING(day) LEFT JOIN (SELECT occurred_at::date AS day, SUM(amount_minor) AS expense_amount FROM expenses" + (orgIds ? " WHERE organization_id IN (" + inClause(orgIds,orgIds.length) + ")" : "") + " GROUP BY occurred_at::date) e USING(day) LEFT JOIN (SELECT entry_at::date AS day, COUNT(*) AS entry_count FROM organization_access_logs" + (orgIds ? " WHERE organization_id IN (" + inClause(orgIds,orgIds.length*2) + ")" : "") + " GROUP BY entry_at::date) a USING(day) ORDER BY day",
       orgIds ? [...orgIds,...orgIds,...orgIds] : []
     )
   ]);
