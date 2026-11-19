@@ -12,7 +12,7 @@ import { db, transaction, audit } from "./db.js";
 import { auth, hashPassword, signToken, verifyPassword } from "./auth.js";
 import { hashValue, nowIso, randomCode, safeUser } from "./utils.js";
 import { pgAdminLogin, pgUserByTokenUserId } from "./pg-auth.js";
-import { createMainClubApplication, createSubClubApplication, listPendingApplications, approveMainClub, rejectApplication, organizationAccess, redeemOwnerInvite } from "./repositories/pg-organization-repository.js";
+import { createMainClubApplication, createSubClubApplication, listPendingApplications, approveMainClub, rejectApplication, organizationAccess, redeemOwnerInvite, listPendingSubClubApplications, approveSubClub } from "./repositories/pg-organization-repository.js";
 import pgRouter from "./routes/pg-router.js";
 dotenv.config();
 
@@ -60,6 +60,19 @@ app.post("/api/pg/applications/sub",auth(["ORG_OWNER","ORG_MANAGER"]),(req,res)=
  const p=z.object({parentOrganizationId:z.coerce.bigint(),proposedName:z.string().min(2).max(120),proposedSlug:z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).min(3).max(80),contactEmail:z.string().email(),contactPhone:z.string().min(5).max(30).optional(),countryCode:z.string().length(2)}).safeParse(req.body);
  if(!p.success)return res.status(400).json({error:"Invalid sub-club application"});
  createSubClubApplication(req.user.sub,p.data.parentOrganizationId,p.data).then(a=>res.status(201).json({applicationId:a.id,status:a.status})).catch(e=>res.status(e.code==="FORBIDDEN"?403:e.code==="SLUG_EXISTS"?409:500).json({error:e.message}));
+});
+
+
+app.get("/api/pg/org/:id/applications",auth(["ORG_OWNER"]),async(req,res)=>{
+ if(!pgMode)return res.status(404).json({error:"PostgreSQL mode is not enabled"});
+ try{res.json({applications:await listPendingSubClubApplications(req.params.id,req.user.sub)});}
+ catch(e){res.status(e.code==="FORBIDDEN"?403:500).json({error:e.message});}
+});
+
+app.post("/api/pg/org/:id/applications/:applicationId/approve",auth(["ORG_OWNER"]),async(req,res)=>{
+ if(!pgMode)return res.status(404).json({error:"PostgreSQL mode is not enabled"});
+ try{const organization=await approveSubClub(req.params.applicationId,req.params.id,req.user.sub);res.json({organization});}
+ catch(e){res.status(e.code==="FORBIDDEN"?403:409).json({error:e.message});}
 });
 
 app.post("/api/pg/owner/redeem",async(req,res)=>{
