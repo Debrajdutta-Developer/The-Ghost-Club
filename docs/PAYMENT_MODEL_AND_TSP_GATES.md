@@ -21,7 +21,7 @@ Set GHOST_PAYMENT_MODEL to one of:
 
 - SANDBOX (default): UI and test simulation only.
 - SINGLE_ENTITY_CLOSED_LOOP: eligibility checks model a single legal supplier. Every participating outlet must genuinely belong to the configured same legal entity. Independent third-party clubs, member-to-member transfers, cash-out, and third-party settlement are not supported.
-- TSP_MARKETPLACE: models merchant onboarding through an authorised PA. Every merchant needs its own verified legal-entity reference, approved KYC status, and explicit PA onboarding approval. Provider approval for the platform/programme is also required.
+- TSP_MARKETPLACE: models merchant onboarding through an authorised PA. Every merchant needs its own verified legal-entity reference, approved KYC status, and explicit PA onboarding approval. Provider approval for the platform/programme and documented compliance approval for the exact business model and funds flow are also required.
 
 The mode flag is not an activation switch. liveMoneyEnabled remains false in every mode. The code blocks real-money operations. The project has no live PA integration.
 
@@ -54,11 +54,12 @@ A normal payment gateway account or Udyam certificate does not automatically cre
 1. The adult proprietor confirms the real business ownership and accepts legal, tax, consumer, and contractual responsibility.
 2. A qualified Indian payments lawyer or CA reviews the exact funds flow and written legal classification.
 3. The chosen authorised PA confirms platform eligibility and approves the programme in writing.
-4. Each independent merchant completes provider-required KYC, due diligence, and agreement.
-5. Provider documentation confirms settlement, refunds, disputes, chargebacks, reserves, fees, reconciliation, and grievance handling.
-6. The provider supplies a production integration contract and sandbox certification.
-7. Security review, webhook verification, idempotency, audit, incident response, privacy, and data-retention controls are tested.
-8. Any product involving stored value, PPI, member transfer, cash withdrawal, UPI interoperability, or cards receives the separate issuer/provider approvals it requires.
+4. The exact payment model and funds flow receive documented compliance approval.
+5. Each independent merchant completes provider-required KYC, due diligence, and agreement.
+6. Provider documentation confirms settlement, refunds, disputes, chargebacks, reserves, fees, reconciliation, and grievance handling.
+7. The provider supplies a production integration contract and sandbox certification.
+8. Security review, webhook verification, idempotency, audit, incident response, privacy, and data-retention controls are tested.
+9. Any product involving stored value, PPI, member transfer, cash withdrawal, UPI interoperability, or cards receives the separate issuer/provider approvals it requires.
 
 A pending or rejected gate means no live payment flow. Never use another person's PAN merely as a nominal identity or to bypass eligibility.
 
