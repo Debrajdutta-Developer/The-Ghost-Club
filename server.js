@@ -117,7 +117,7 @@ app.get("/api/admin/dashboard",auth(["ADMIN"]),(req,res)=>{
   FROM branches b ORDER BY todayEntries DESC,b.id DESC
  `).all();
  const members=db.prepare(`
-  SELECT u.id,u.full_name,u.designation,u.serial_id,u.watermark_id,u.coin_balance,u.created_at,
+  SELECT u.id,u.full_name,u.designation,u.serial_id,u.watermark_id,u.coin_balance,u.status,u.created_at,
    (SELECT COUNT(*) FROM access_logs a WHERE a.member_id=u.id) visits
   FROM users u WHERE u.role='MEMBER' ORDER BY u.created_at DESC LIMIT 30
  `).all();
