@@ -44,13 +44,13 @@ app.get("/api/health",(_,res)=>res.json({ok:true,service:"the-ghost-club",time:n
 
 app.post("/api/auth/admin-login",(req,res)=>{
  const p=login.safeParse(req.body);if(!p.success)return res.status(400).json({error:"Invalid credentials format"});
- const u=db.prepare("SELECT * FROM users WHERE email=? AND role='ADMIN'").get(p.data.email.toLowerCase());
+ const u=db.prepare("SELECT * FROM users WHERE email=? AND role='ADMIN' AND status='ACTIVE'").get(p.data.email.toLowerCase());
  if(!u||!verifyPassword(p.data.password,u.password_hash))return res.status(401).json({error:"Invalid credentials"});
  audit(u.id,"LOGIN","USER",u.id);res.json({token:signToken(u),user:safeUser(u)});
 });
 app.post("/api/auth/member-login",(req,res)=>{
  const p=login.safeParse(req.body);if(!p.success)return res.status(400).json({error:"Invalid credentials format"});
- const u=db.prepare("SELECT * FROM users WHERE email=? AND role='MEMBER'").get(p.data.email.toLowerCase());
+ const u=db.prepare("SELECT * FROM users WHERE email=? AND role='MEMBER' AND status='ACTIVE'").get(p.data.email.toLowerCase());
  if(!u||!verifyPassword(p.data.password,u.password_hash))return res.status(401).json({error:"Invalid credentials"});
  transaction(()=>{const fresh=db.prepare("SELECT * FROM users WHERE id=?").get(u.id);if(!fresh.welcome_credited){db.prepare("UPDATE users SET coin_balance=coin_balance+300,welcome_credited=1 WHERE id=?").run(u.id);const bal=fresh.coin_balance+300;db.prepare("INSERT INTO wallet_transactions(member_id,type,amount,balance_after,reference,note) VALUES(?,?,?,?,?,?)").run(u.id,"WELCOME",300,bal,randomCode("WELCOME"),"300 welcome coins");audit(u.id,"WELCOME_CREDIT","USER",u.id)}});
  const fresh=db.prepare("SELECT * FROM users WHERE id=?").get(u.id);res.json({token:signToken(fresh),user:safeUser(fresh)});
@@ -139,6 +139,41 @@ app.get("/api/admin/dashboard",auth(["ADMIN"]),(req,res)=>{
   ORDER BY a.id DESC LIMIT 50
  `).all();
  res.json({stats,daily,branches,members,payments,audit,access});
+});
+app.post("/api/admin/members/:id/status",auth(["ADMIN"]),(req,res)=>{
+ const p=z.object({status:z.enum(["ACTIVE","SUSPENDED"]),reason:z.string().min(3).max(300)}).safeParse(req.body);
+ if(!p.success)return res.status(400).json({error:"Status and reason are required"});
+ const u=db.prepare("SELECT id,full_name,status FROM users WHERE id=? AND role='MEMBER'").get(req.params.id);
+ if(!u)return res.status(404).json({error:"Member not found"});
+ db.prepare("UPDATE users SET status=? WHERE id=?").run(p.data.status,u.id);
+ audit(req.user.sub,p.data.status==="SUSPENDED"?"MEMBER_SUSPENDED":"MEMBER_REACTIVATED","USER",u.id,{reason:p.data.reason});
+ res.json({ok:true,status:p.data.status});
+});
+app.post("/api/admin/members/:id/coin-adjustment",auth(["ADMIN"]),(req,res)=>{
+ const p=z.object({amount:z.number().int().refine(v=>v!==0),reason:z.string().min(3).max(300)}).safeParse(req.body);
+ if(!p.success)return res.status(400).json({error:"A non-zero coin amount and reason are required"});
+ try{
+  const out=transaction(()=>{
+   const u=db.prepare("SELECT id,full_name,coin_balance FROM users WHERE id=? AND role='MEMBER'").get(req.params.id);
+   if(!u)throw Error("NOT_FOUND");
+   const next=u.coin_balance+p.data.amount;if(next<0)throw Error("NEGATIVE");
+   const ref=randomCode("ADJ");
+   db.prepare("UPDATE users SET coin_balance=? WHERE id=?").run(next,u.id);
+   db.prepare("INSERT INTO wallet_transactions(member_id,type,amount,balance_after,reference,note) VALUES(?,?,?,?,?,?)").run(u.id,"REVERSAL",p.data.amount,next,ref,"Admin adjustment: "+p.data.reason);
+   audit(req.user.sub,"COIN_ADJUSTMENT","WALLET",u.id,{amount:p.data.amount,reason:p.data.reason,reference:ref,balanceAfter:next});
+   return {balance:next,reference:ref};
+  });
+  res.json(out);
+ }catch(e){res.status(e.message==="NOT_FOUND"?404:e.message==="NEGATIVE"?400:500).json({error:e.message==="NOT_FOUND"?"Member not found":e.message==="NEGATIVE"?"Adjustment would make balance negative":"Coin adjustment failed"})}
+});
+app.post("/api/admin/branches/:id/status",auth(["ADMIN"]),(req,res)=>{
+ const p=z.object({active:z.boolean(),reason:z.string().min(3).max(300)}).safeParse(req.body);
+ if(!p.success)return res.status(400).json({error:"Active status and reason are required"});
+ const b=db.prepare("SELECT id,club_name,active FROM branches WHERE id=?").get(req.params.id);
+ if(!b)return res.status(404).json({error:"Club not found"});
+ db.prepare("UPDATE branches SET active=? WHERE id=?").run(p.data.active?1:0,b.id);
+ audit(req.user.sub,p.data.active?"CLUB_REACTIVATED":"CLUB_SUSPENDED","BRANCH",b.id,{reason:p.data.reason});
+ res.json({ok:true,active:Boolean(p.data.active)});
 });
 app.post("/api/admin/branches",auth(["ADMIN"]),(req,res)=>{
  const p=branch.safeParse(req.body);if(!p.success)return res.status(400).json({error:"Invalid branch details"});
