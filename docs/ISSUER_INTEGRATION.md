@@ -83,3 +83,22 @@ Live money movement must remain disabled until all of the following are complete
 - KYC/AML, grievance, fraud, dispute, refund, and reconciliation operating procedures.
 - Production secrets stored in the hosting secret manager, never committed to Git.
 - Independent review of the implementation and deployment configuration.
+
+## Current project constraints and no-cost path
+
+The project owner has stated that they currently do not have a PAN and cannot spend INR 4,500 on company registration. Do not make company incorporation, PAN acquisition, paid provider onboarding, or live payment activation a prerequisite for continuing software-only development.
+
+Continue with:
+- premium digital membership-card design and server-assigned tier display;
+- merchant checkout UI and a clearly labelled local simulation;
+- provider-neutral adapter contracts and test fixtures;
+- documentation, threat modelling, and automated tests;
+- non-financial club membership and merchant service catalogue features.
+
+Do not:
+- create a real-money wallet or represent a local database balance as redeemable funds;
+- enable member-to-member monetary transfers, cash-out, live UPI, or card-network transactions;
+- ask the minor project owner to enter false details, borrow another person's identity, or bypass provider onboarding;
+- collect Aadhaar/PAN images, bank details, card data, or PINs in Ghost Club's own database.
+
+A future adult-led, legally eligible entity and qualified compliance review may evaluate issuer partnership when the project is ready. Until then, the software must remain in simulation mode.
