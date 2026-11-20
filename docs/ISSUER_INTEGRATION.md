@@ -2,7 +2,7 @@
 
 ## Legacy wallet migration status
 
-The current feature branch now disables the legacy member wallet API, payment-intent and sandbox-credit endpoints, branch POS coin deductions, cash-to-coin top-ups, and admin coin adjustments. Member login no longer issues the old 300-coin welcome credit. Club entry is now an access-control event only and does not deduct coins. Member-facing wallet/ledger and card-asset customization screens have been removed; official card tiers use fixed templates.
+The current feature branch disables the legacy member wallet API, payment-intent and sandbox-credit endpoints, branch POS coin deductions, cash-to-coin top-ups, and admin coin adjustments. Member login no longer issues the old 300-coin welcome credit. Club entry is an access-control event only and does not deduct coins. Member-facing wallet/ledger and card-asset customization screens are removed; official card tiers use fixed templates.
 
 The production `main` branch and deployed Render services are unchanged until this pull request is reviewed and merged/deployed. Existing SQLite coin balances and historical ledger rows are preserved as legacy records for audit/reconciliation; they are not available as funds and must not be imported as real money.
 
@@ -19,7 +19,7 @@ The mock adapter refuses to initialise when `NODE_ENV=production` or `PAYMENT_MO
 - Any member-to-member transfer or cash-out remains disabled until an authorised issuer confirms the product, KYC policy, limits, and contract in writing.
 - Merchant discounts are merchant-funded pricing adjustments, not coin rewards.
 - Member membership-card tier is separate from financial KYC tier, issuer limits, and payment-card product.
-- Minors may have a club membership only under an approved policy; financial account eligibility and guardian consent are decided by the issuer and applicable law.
+- Financial account eligibility and guardian consent for minors are decided by the issuer and applicable law.
 - The Ghost Club must not collect Aadhaar/PAN documents or member PINs in its own application unless a qualified legal/compliance review and approved provider design explicitly requires a permitted workflow.
 
 ## Checkout sequence
@@ -80,9 +80,7 @@ Live money movement must remain disabled until all of the following are complete
 - Production secrets stored in the hosting secret manager, never committed to Git.
 - Independent review of the implementation and deployment configuration.
 
-## Current project constraints and no-cost path
-
-The project owner has stated that they currently do not have a PAN and cannot spend INR 4,500 on company registration. Do not make company incorporation, PAN acquisition, paid provider onboarding, or live payment activation a prerequisite for continuing software-only development.
+## Safe no-cost development path
 
 Continue with:
 - premium digital membership-card design and server-assigned tier display;
@@ -94,7 +92,7 @@ Continue with:
 Do not:
 - create a real-money wallet or represent a local database balance as redeemable funds;
 - enable member-to-member monetary transfers, cash-out, live UPI, or card-network transactions;
-- ask the minor project owner to enter false details, borrow another person's identity, or bypass provider onboarding;
+- ask anyone to enter false details, use another person's identity nominally, or bypass provider onboarding;
 - collect Aadhaar/PAN images, bank details, card data, or PINs in Ghost Club's own database.
 
-A future adult-led, legally eligible entity and qualified compliance review may evaluate issuer partnership when the project is ready. Until then, the software must remain in simulation mode.
+A future legally eligible adult-led entity and qualified compliance review may evaluate issuer partnership when the project is ready. Until then, the software must remain in simulation mode.
