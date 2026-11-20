@@ -1,5 +1,15 @@
 # Ghost Club Issuer-Ready Checkout Architecture
 
+## Legacy wallet migration warning
+
+The existing `main` application still contains legacy wallet behaviour that conflicts with the new purchased-only, issuer-led model:
+- member login grants a 300-coin welcome credit;
+- branch cash-top-up directly increases the local SQLite balance;
+- branch entry/POS and admin adjustment directly mutate the local SQLite balance;
+- the old sandbox payment confirmation credits the local SQLite balance.
+
+These legacy paths are not part of the new mock issuer adapter and must not be treated as real funds or carried into the live issuer programme. Before enabling the new checkout in a release, migrate/deactivate these paths, reconcile existing balances with the issuer's opening-balance process, and keep access-control entry separate from monetary wallet debits. This PR intentionally does not change the currently deployed application behaviour.
+
 ## Current implementation boundary
 
 This repository currently runs its existing SQLite application. The new issuer adapter is an isolated sandbox foundation; it does not connect to a bank, PPI issuer, UPI network, card network, or payment gateway. It does not hold funds, maintain a wallet balance, perform settlement, verify a member PIN, or execute transfers/cash-outs.
