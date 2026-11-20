@@ -71,7 +71,7 @@ function adminChart(daily){
 function adminTableRows(items,kind){
  if(!items.length)return '<tr><td colspan="8" class="empty-state">No records found.</td></tr>';
  if(kind==="members")return items.map(x=>`<tr data-member-row="${escapeHtml(x.id)}" tabindex="0" title="Open member details"><td><strong>${escapeHtml(x.full_name)}</strong><small>${escapeHtml(x.designation||"Member")}</small></td><td>${escapeHtml(x.serial_id||"—")}</td><td>${escapeHtml(x.watermark_id||"—")}</td><td>${adminNum(x.coin_balance)}</td><td>${adminNum(x.visits)}</td><td>${adminDate(x.created_at)}</td></tr>`).join("");
- if(kind==="branches")return items.map(x=>`<tr><td><strong>${escapeHtml(x.club_name)}</strong><small>${escapeHtml(x.manager_name||"—")}</small></td><td>${x.active?"ACTIVE":"OFFLINE"}</td><td>${adminNum(x.todayEntries)}</td><td>${adminNum(x.inside)}</td><td>${adminNum(x.managers)}</td></tr>`).join("");
+ if(kind==="branches")return items.map(x=>`<tr><td><strong>${escapeHtml(x.club_name)}</strong><small>${escapeHtml(x.manager_name||"—")}</small></td><td><span class="status-pill ${x.active?"confirmed":"failed"}">${x.active?"ACTIVE":"SUSPENDED"}</span></td><td>${adminNum(x.todayEntries)}</td><td>${adminNum(x.inside)}</td><td>${adminNum(x.managers)}</td></tr>`).join("");
  if(kind==="payments")return items.map(x=>`<tr><td>${escapeHtml(x.reference)}</td><td>${escapeHtml(x.full_name)}</td><td>${escapeHtml(x.method)}</td><td>${adminNum(x.amount)}</td><td><span class="status-pill ${String(x.status).toLowerCase()}">${escapeHtml(x.status)}</span></td><td>${adminDate(x.created_at)}</td></tr>`).join("");
  if(kind==="audit")return items.map(x=>`<tr><td>${adminDate(x.created_at)}</td><td><strong>${escapeHtml(x.action)}</strong></td><td>${escapeHtml(x.entity_type)} #${escapeHtml(x.entity_id||"—")}</td><td>${escapeHtml(x.actor)}</td></tr>`).join("");
  return items.map(x=>`<tr><td>${escapeHtml(x.member_name)}</td><td>${escapeHtml(x.club_name)}</td><td>${adminDate(x.entry_at)}</td><td>${adminDate(x.exit_at)}</td><td><span class="status-pill ${x.status==="INSIDE"?"inside":"exited"}">${x.status}</span></td></tr>`).join("");
@@ -123,6 +123,13 @@ function openAdminMember(memberId){
  const drawer=document.getElementById("admin-member-drawer"); if(!drawer)return;
  drawer.innerHTML=`<div class="admin-drawer-backdrop" data-action="closeMemberDrawer"></div><aside class="admin-drawer-panel"><button class="close" data-action="closeMemberDrawer">×</button><p class="eyebrow">MEMBER PROFILE</p><h3>${escapeHtml(m.full_name)}</h3><p class="muted">${escapeHtml(m.designation||"Member")}</p><div class="member-profile-grid"><div><span>Serial ID</span><strong>${escapeHtml(m.serial_id||"—")}</strong></div><div><span>Watermark</span><strong>${escapeHtml(m.watermark_id||"—")}</strong></div><div><span>Coin balance</span><strong>${adminNum(m.coin_balance)}</strong></div><div><span>Total visits</span><strong>${adminNum(m.visits)}</strong></div><div><span>Joined</span><strong>${adminDate(m.created_at)}</strong></div></div><div class="admin-drawer-actions"><button class="ghost-btn" data-action="copyMemberId" data-copy="${escapeHtml(m.serial_id||"")}">Copy member ID</button><button class="ghost-btn" data-action="memberStatus" data-member-id="${escapeHtml(m.id)}" data-status="${escapeHtml(m.status||"ACTIVE")}">${m.status==="SUSPENDED"?"Reactivate member":"Suspend member"}</button><button class="gold-btn" data-action="coinAdjust" data-member-id="${escapeHtml(m.id)}">Adjust coins</button></div></aside>`;
  drawer.classList.add("open"); drawer.setAttribute("aria-hidden","false");
+}
+async function branchStatus(id,active){
+ const next=!active;
+ const reason=window.prompt(next?"Reason for reactivation:":"Reason for club suspension:");
+ if(!reason||reason.trim().length<3)return;
+ await api("/api/admin/branches/"+encodeURIComponent(id)+"/status",{method:"POST",body:JSON.stringify({active:next,reason:reason.trim()})});
+ const r=document.getElementById("dashboard-root");if(r)await renderAdmin(r);
 }
 async function memberStatus(id,status){
  const next=status==="SUSPENDED"?"ACTIVE":"SUSPENDED";
@@ -200,7 +207,7 @@ document.addEventListener("click", (event) => {
   case "closeMemberDrawer": closeMemberDrawer(); break;
   case "copyMemberId": { const value=el.dataset.copy||""; if(value) navigator.clipboard?.writeText(value); break; }
   case "memberStatus": memberStatus(el.dataset.memberId,el.dataset.status).catch(err=>alert(err.message)); break;
-  case "coinAdjust": coinAdjust(el.dataset.memberId).catch(err=>alert(err.message)); break;
+  case "coinAdjust": coinAdjust(el.dataset.memberId).catch(err=>alert(err.message)); break;\n  case "branchStatus": branchStatus(el.dataset.branchId,el.dataset.active==="true").catch(err=>alert(err.message)); break;
   case "adminQuickInvite": document.getElementById("invName")?.focus(); document.getElementById("admin-tab-overview")?.scrollIntoView({behavior:"smooth",block:"start"}); break;
  }
 });
