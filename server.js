@@ -149,23 +149,7 @@ app.post("/api/admin/members/:id/status",auth(["ADMIN"]),(req,res)=>{
  audit(req.user.sub,p.data.status==="SUSPENDED"?"MEMBER_SUSPENDED":"MEMBER_REACTIVATED","USER",u.id,{reason:p.data.reason});
  res.json({ok:true,status:p.data.status});
 });
-app.post("/api/admin/members/:id/coin-adjustment",auth(["ADMIN"]),(req,res)=>{
- const p=z.object({amount:z.number().int().refine(v=>v!==0),reason:z.string().min(3).max(300)}).safeParse(req.body);
- if(!p.success)return res.status(400).json({error:"A non-zero coin amount and reason are required"});
- try{
-  const out=transaction(()=>{
-   const u=db.prepare("SELECT id,full_name,coin_balance FROM users WHERE id=? AND role='MEMBER'").get(req.params.id);
-   if(!u)throw Error("NOT_FOUND");
-   const next=u.coin_balance+p.data.amount;if(next<0)throw Error("NEGATIVE");
-   const ref=randomCode("ADJ");
-   db.prepare("UPDATE users SET coin_balance=? WHERE id=?").run(next,u.id);
-   db.prepare("INSERT INTO wallet_transactions(member_id,type,amount,balance_after,reference,note) VALUES(?,?,?,?,?,?)").run(u.id,"REVERSAL",p.data.amount,next,ref,"Admin adjustment: "+p.data.reason);
-   audit(req.user.sub,"COIN_ADJUSTMENT","WALLET",u.id,{amount:p.data.amount,reason:p.data.reason,reference:ref,balanceAfter:next});
-   return {balance:next,reference:ref};
-  });
-  res.json(out);
- }catch(e){res.status(e.message==="NOT_FOUND"?404:e.message==="NEGATIVE"?400:500).json({error:e.message==="NOT_FOUND"?"Member not found":e.message==="NEGATIVE"?"Adjustment would make balance negative":"Coin adjustment failed"})}
-});
+app.post("/api/admin/members/:id/coin-adjustment",auth(["ADMIN"]),(req,res)=>res.status(410).json({error:"Manual coin balance adjustment is disabled. No internal balance represents stored value."}));
 app.post("/api/admin/branches/:id/status",auth(["ADMIN"]),(req,res)=>{
  const p=z.object({active:z.boolean(),reason:z.string().min(3).max(300)}).safeParse(req.body);
  if(!p.success)return res.status(400).json({error:"Active status and reason are required"});
@@ -183,79 +167,26 @@ app.post("/api/admin/branches",auth(["ADMIN"]),(req,res)=>{
 
 app.post("/api/branch/entry",auth(["BRANCH_MANAGER"]),(req,res)=>{
  const p=wm.safeParse(req.body);if(!p.success)return res.status(400).json({error:"Watermark ID required"});
- try{const out=transaction(()=>{const m=db.prepare("SELECT * FROM users WHERE role='MEMBER' AND status='ACTIVE' AND watermark_id=?").get(p.data.watermarkId);if(!m)throw Error("INVALID");if(db.prepare("SELECT id FROM access_logs WHERE member_id=? AND exit_at IS NULL").get(m.id))throw Error("INSIDE");if(m.coin_balance<100)throw Error("LOW");const bal=m.coin_balance-100,ref=randomCode("ENTRY");db.prepare("UPDATE users SET coin_balance=? WHERE id=?").run(bal,m.id);db.prepare("INSERT INTO wallet_transactions(member_id,branch_id,type,amount,balance_after,reference,note) VALUES(?,?,?,?,?,?,?)").run(m.id,req.user.branchId,"ENTRY",-100,bal,ref,"Club entry");const a=db.prepare("INSERT INTO access_logs(member_id,branch_id,entry_reference) VALUES(?,?,?)").run(m.id,req.user.branchId,ref);audit(req.user.sub,"MEMBER_ENTRY","ACCESS_LOG",a.lastInsertRowid,{memberId:m.id});return{member:safeUser(db.prepare("SELECT * FROM users WHERE id=?").get(m.id)),accessId:a.lastInsertRowid}});res.json(out)}
- catch(e){const map={INVALID:[404,"Watermark not recognized"],INSIDE:[409,"Member is already inside"],LOW:[402,"Member needs at least 100 coins"]};const x=map[e.message]||[500,"Entry transaction failed"];res.status(x[0]).json({error:x[1]})}
+ try{const out=transaction(()=>{const m=db.prepare("SELECT * FROM users WHERE role='MEMBER' AND status='ACTIVE' AND watermark_id=?").get(p.data.watermarkId);if(!m)throw Error("INVALID");if(db.prepare("SELECT id FROM access_logs WHERE member_id=? AND exit_at IS NULL").get(m.id))throw Error("INSIDE");const ref=randomCode("ACCESS");const row=db.prepare("INSERT INTO access_logs(member_id,branch_id,entry_reference) VALUES(?,?,?)").run(m.id,req.user.branchId,ref);audit(req.user.sub,"MEMBER_ENTRY","ACCESS_LOG",row.lastInsertRowid,{memberId:m.id,fee:0});return{member:safeUser(db.prepare("SELECT * FROM users WHERE id=?").get(m.id)),accessId:row.lastInsertRowid,fee:0}});res.json(out)}
+ catch(e){const map={INVALID:[404,"Watermark not recognized"],INSIDE:[409,"Member is already inside"]};const x=map[e.message]||[500,"Entry verification failed"];res.status(x[0]).json({error:x[1]})}
 });
 app.post("/api/branch/exit",auth(["BRANCH_MANAGER"]),(req,res)=>{
  const p=wm.safeParse(req.body);if(!p.success)return res.status(400).json({error:"Watermark ID required"});
  const a=db.prepare("SELECT a.* FROM access_logs a JOIN users u ON u.id=a.member_id WHERE a.branch_id=? AND u.watermark_id=? AND a.exit_at IS NULL ORDER BY a.id DESC LIMIT 1").get(req.user.branchId,p.data.watermarkId);
  if(!a)return res.status(404).json({error:"No active visit found at this branch"});db.prepare("UPDATE access_logs SET exit_at=datetime('now') WHERE id=?").run(a.id);audit(req.user.sub,"MEMBER_EXIT","ACCESS_LOG",a.id);res.json({message:"Exit recorded",exitAt:nowIso()});
 });
-app.post("/api/branch/pos",auth(["BRANCH_MANAGER"]),(req,res)=>{
- const p=charge.safeParse(req.body);if(!p.success)return res.status(400).json({error:"Invalid POS charge"});
- try{const out=transaction(()=>{const m=db.prepare("SELECT * FROM users WHERE role='MEMBER' AND status='ACTIVE' AND watermark_id=?").get(p.data.watermarkId);if(!m)throw Error("INVALID");if(m.coin_balance<p.data.amount)throw Error("LOW");const bal=m.coin_balance-p.data.amount,ref=randomCode("POS");db.prepare("UPDATE users SET coin_balance=? WHERE id=?").run(bal,m.id);db.prepare("INSERT INTO wallet_transactions(member_id,branch_id,type,amount,balance_after,reference,note) VALUES(?,?,?,?,?,?,?)").run(m.id,req.user.branchId,"POS_DEBIT",-p.data.amount,bal,ref,p.data.note||"Club service");audit(req.user.sub,"POS_DEBIT","WALLET",m.id,{amount:p.data.amount,reference:ref});return{balance:bal,reference:ref}});res.json(out)}
- catch(e){res.status(e.message==="INVALID"?404:e.message==="LOW"?402:500).json({error:e.message==="INVALID"?"Watermark not recognized":e.message==="LOW"?"Insufficient coins":"POS transaction failed"})}
-});
-app.post("/api/branch/cash-topup",auth(["BRANCH_MANAGER"]),(req,res)=>{
- const p=charge.safeParse(req.body);if(!p.success)return res.status(400).json({error:"Invalid cash top-up"});
- try{const out=transaction(()=>{const m=db.prepare("SELECT * FROM users WHERE role='MEMBER' AND status='ACTIVE' AND watermark_id=?").get(p.data.watermarkId);if(!m)throw Error("INVALID");const bal=m.coin_balance+p.data.amount,ref=randomCode("CASH");db.prepare("UPDATE users SET coin_balance=? WHERE id=?").run(bal,m.id);db.prepare("INSERT INTO wallet_transactions(member_id,branch_id,type,amount,balance_after,reference,note) VALUES(?,?,?,?,?,?,?)").run(m.id,req.user.branchId,"CASH_TOPUP",p.data.amount,bal,ref,p.data.note||"Verified cash desk deposit");audit(req.user.sub,"CASH_TOPUP","WALLET",m.id,{amount:p.data.amount,reference:ref});return{balance:bal,receipt:ref}});res.json(out)}
- catch(e){res.status(e.message==="INVALID"?404:500).json({error:e.message==="INVALID"?"Watermark not recognized":"Cash top-up failed"})}
-});
-app.get("/api/member/wallet",auth(["MEMBER"]),(req,res)=>{const u=db.prepare("SELECT coin_balance FROM users WHERE id=?").get(req.user.sub);res.json({balance:u.coin_balance,transactions:db.prepare("SELECT * FROM wallet_transactions WHERE member_id=? ORDER BY id DESC LIMIT 100").all(req.user.sub)})});
+app.post("/api/branch/pos",auth(["BRANCH_MANAGER"]),(req,res)=>res.status(410).json({error:"Legacy coin POS is disabled. Merchant checkout requires an authorised issuer."}));
+app.post("/api/branch/cash-topup",auth(["BRANCH_MANAGER"]),(req,res)=>res.status(410).json({error:"Cash-to-coin top-up is disabled. No cash desk coin issuance is permitted."}));
+app.get("/api/member/wallet",auth(["MEMBER"]),(req,res)=>res.status(410).json({error:"Legacy internal coin balances are not a payment wallet. Issuer integration is pending."}));
 app.get("/api/member/card",auth(["MEMBER"]),(req,res)=>{const u=db.prepare("SELECT * FROM users WHERE id=?").get(req.user.sub);res.json({memberName:u.full_name,designation:u.designation,serialId:u.serial_id,watermarkId:u.watermark_id,coinBalance:u.coin_balance,cardText:"INVITE ONLY · PRIVATE VIP MEMBERSHIP"})});
 const paymentIntentSchema=z.object({amount:z.number().int().positive().max(100000),method:z.enum(["UPI","CARD","NETBANKING","USDT"]),idempotencyKey:z.string().min(16).max(100)});
 const PAYMENT_HMAC=process.env.PAYMENT_HMAC_SECRET||"dev-only-change-me";
 function paymentSignature(body){return crypto.createHmac("sha256",PAYMENT_HMAC).update(body).digest("hex")}
-app.post("/api/member/payment-intent",auth(["MEMBER"]),(req,res)=>{
- const p=paymentIntentSchema.safeParse(req.body);if(!p.success)return res.status(400).json({error:"amount, method and a unique idempotencyKey are required"});
- const existing=db.prepare("SELECT reference,status,amount,method FROM payment_intents WHERE idempotency_key=?").get(p.data.idempotencyKey);
- if(existing)return res.status(200).json({...existing,replayed:true});
- const reference=randomCode("PAY");
- db.prepare("INSERT INTO payment_intents(reference,member_id,method,amount,status,idempotency_key) VALUES(?,?,?,?,?,?)").run(reference,req.user.sub,p.data.method,p.data.amount,"PENDING",p.data.idempotencyKey);
- audit(req.user.sub,"PAYMENT_INTENT_CREATED","PAYMENT",null,{reference,...p.data});
- res.status(201).json({reference,status:"PENDING",provider:"ghost-sandbox",message:"Sandbox intent created. Coins credit only after a valid signed confirmation event."});
-});
-app.post("/api/payments/sandbox/confirm",auth(["ADMIN"]),(req,res)=>{
- if(process.env.NODE_ENV==="production"||process.env.PAYMENT_MODE!=="sandbox")return res.status(404).json({error:"Sandbox disabled"});
- const raw=JSON.stringify(req.body),signature=req.get("X-Ghost-Signature")||"",expected=paymentSignature(raw);
- if(signature.length!==expected.length||!crypto.timingSafeEqual(Buffer.from(signature),Buffer.from(expected)))return res.status(401).json({error:"Invalid payment signature"});
- const p=z.object({reference:z.string(),eventId:z.string().min(12),status:z.enum(["CONFIRMED","FAILED"])}).safeParse(req.body);
- if(!p.success)return res.status(400).json({error:"Invalid sandbox event"});
- try{
-  const result=transaction(()=>{
-   const intent=db.prepare("SELECT * FROM payment_intents WHERE reference=?").get(p.data.reference);
-   if(!intent)throw Error("NOT_FOUND");
-   if(db.prepare("SELECT id FROM payment_events WHERE event_id=?").get(p.data.eventId))return {replayed:true,status:intent.status,balance:db.prepare("SELECT coin_balance FROM users WHERE id=?").get(intent.member_id).coin_balance};
-   db.prepare("INSERT INTO payment_events(intent_id,event_id,event_type,payload_hash,signature_valid) VALUES(?,?,?,?,1)").run(intent.id,p.data.eventId,p.data.status,hashValue(raw));
-   if(intent.status!=="PENDING")return {replayed:false,status:intent.status,balance:db.prepare("SELECT coin_balance FROM users WHERE id=?").get(intent.member_id).coin_balance};
-   if(p.data.status==="FAILED"){db.prepare("UPDATE payment_intents SET status='FAILED' WHERE id=?").run(intent.id);return {replayed:false,status:"FAILED",balance:db.prepare("SELECT coin_balance FROM users WHERE id=?").get(intent.member_id).coin_balance}}
-   const u=db.prepare("SELECT coin_balance FROM users WHERE id=?").get(intent.member_id),bal=u.coin_balance+intent.amount;
-   db.prepare("UPDATE users SET coin_balance=? WHERE id=?").run(bal,intent.member_id);
-   db.prepare("INSERT INTO wallet_transactions(member_id,type,amount,balance_after,reference,note) VALUES(?,?,?,?,?,?)").run(intent.member_id,"PAYMENT_TOPUP",intent.amount,bal,intent.reference,"Ghost sandbox confirmed payment");
-   db.prepare("UPDATE payment_intents SET status='CONFIRMED',confirmed_at=datetime('now') WHERE id=?").run(intent.id);
-   audit(req.user.sub,"PAYMENT_CONFIRMED","PAYMENT",intent.id,{reference:intent.reference,eventId:p.data.eventId});
-   return {replayed:false,status:"CONFIRMED",balance:bal};
-  });
-  res.json(result);
- }catch(e){res.status(e.message==="NOT_FOUND"?404:500).json({error:e.message==="NOT_FOUND"?"Payment intent not found":"Payment confirmation failed"})}
-});
-
-app.post("/api/assets",auth(["ADMIN","MEMBER"]),upload.single("asset"),(req,res)=>{
- if(!req.file)return res.status(400).json({error:"PNG, JPEG or WebP image required"});
- const ext=req.file.mimetype.split("/")[1].replace("jpeg","jpg"),name=req.user.sub+"-"+Date.now()+"."+ext;
- fs.renameSync(req.file.path,path.join(uploadDir,name));res.status(201).json({url:"/uploads/"+name});
-});
-app.get("/api/member/assets",auth(["MEMBER","ADMIN"]),(req,res)=>{
- const row=db.prepare("SELECT * FROM asset_preferences WHERE user_id=?").get(req.user.sub);
- res.json(row||{});
-});
-app.put("/api/member/assets",auth(["MEMBER","ADMIN"]),(req,res)=>{
- const p=z.object({cardTemplateUrl:z.string().max(500).optional(),clubLogoUrl:z.string().max(500).optional(),officialStampUrl:z.string().max(500).optional()}).safeParse(req.body);
- if(!p.success)return res.status(400).json({error:"Invalid asset preferences"});
- db.prepare("INSERT INTO asset_preferences(user_id,card_template_url,club_logo_url,official_stamp_url) VALUES(?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET card_template_url=excluded.card_template_url,club_logo_url=excluded.club_logo_url,official_stamp_url=excluded.official_stamp_url")
-   .run(req.user.sub,p.data.cardTemplateUrl||null,p.data.clubLogoUrl||null,p.data.officialStampUrl||null);
- res.json({saved:true});
-});
+app.post("/api/member/payment-intent",auth(["MEMBER"]),(req,res)=>res.status(410).json({error:"Legacy payment intent is disabled. No funds or coins can be purchased through this endpoint."}));
+app.post("/api/payments/sandbox/confirm",auth(["ADMIN"]),(req,res)=>res.status(410).json({error:"Legacy sandbox confirmation is disabled. It cannot credit member balances."}));
+app.post("/api/assets",auth(["ADMIN","MEMBER"]),(req,res)=>res.status(410).json({error:"Member card assets are locked to the official tier templates."}));
+app.get("/api/member/assets",auth(["MEMBER","ADMIN"]),(req,res)=>res.status(410).json({error:"Card customization is disabled. Official card tiers use fixed templates."}));
+app.put("/api/member/assets",auth(["MEMBER","ADMIN"]),(req,res)=>res.status(410).json({error:"Card customization is disabled. Official card tiers use fixed templates."}));
 app.use("/uploads",express.static(uploadDir,{maxAge:"1h"}));
 app.use((req,res,next)=>{if(req.method==="GET"&&req.accepts("html"))return res.sendFile(path.join(publicDir,"index.html"));next()});
 app.use((err,req,res,next)=>{console.error(err);res.status(500).json({error:"Internal server error"})});
