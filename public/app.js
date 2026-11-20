@@ -111,7 +111,8 @@ async function renderAdmin(root){
  <div class="panel-grid admin-actions-grid">
   <div class="panel"><p class="eyebrow">MEMBERSHIP</p><h3>Generate invite</h3><form class="form" data-submit="createInvite"><input id="invName" placeholder="Full name" required><input id="invDesig" placeholder="Designation / rank" required><input id="invContact" placeholder="Phone / email" required><button class="gold-btn">Generate single-use code</button></form><div id="inviteOut"></div></div>
   <div class="panel"><p class="eyebrow">CLUB NETWORK</p><h3>Register club</h3><form class="form" data-submit="createBranch"><input id="clubName" placeholder="Club name" required><input id="location" placeholder="Secret location" required><input id="mgrName" placeholder="Manager name" required><input id="mgrContact" placeholder="Manager contact" required><input id="mgrPass" type="password" minlength="8" placeholder="Manager password" required><button class="gold-btn">Register branch</button></form><div id="branchOut"></div></div>
- </div>`);
+ </div>
+ <div id="admin-member-drawer" class="admin-drawer" aria-hidden="true"></div>`);
 }
 function switchAdminTab(name){
  document.querySelectorAll(".admin-tab").forEach(b=>b.classList.toggle("active",b.dataset.adminTab===name));
