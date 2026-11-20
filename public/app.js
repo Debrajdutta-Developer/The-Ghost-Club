@@ -121,8 +121,25 @@ function switchAdminTab(name){
 function openAdminMember(memberId){
  const m=adminState.members.find(x=>String(x.id)===String(memberId)); if(!m)return;
  const drawer=document.getElementById("admin-member-drawer"); if(!drawer)return;
- drawer.innerHTML=`<div class="admin-drawer-backdrop" data-action="closeMemberDrawer"></div><aside class="admin-drawer-panel"><button class="close" data-action="closeMemberDrawer">×</button><p class="eyebrow">MEMBER PROFILE</p><h3>${escapeHtml(m.full_name)}</h3><p class="muted">${escapeHtml(m.designation||"Member")}</p><div class="member-profile-grid"><div><span>Serial ID</span><strong>${escapeHtml(m.serial_id||"—")}</strong></div><div><span>Watermark</span><strong>${escapeHtml(m.watermark_id||"—")}</strong></div><div><span>Coin balance</span><strong>${adminNum(m.coin_balance)}</strong></div><div><span>Total visits</span><strong>${adminNum(m.visits)}</strong></div><div><span>Joined</span><strong>${adminDate(m.created_at)}</strong></div></div><div class="admin-drawer-actions"><button class="ghost-btn" data-action="copyMemberId" data-copy="${escapeHtml(m.serial_id||"")}">Copy member ID</button></div></aside>`;
+ drawer.innerHTML=`<div class="admin-drawer-backdrop" data-action="closeMemberDrawer"></div><aside class="admin-drawer-panel"><button class="close" data-action="closeMemberDrawer">×</button><p class="eyebrow">MEMBER PROFILE</p><h3>${escapeHtml(m.full_name)}</h3><p class="muted">${escapeHtml(m.designation||"Member")}</p><div class="member-profile-grid"><div><span>Serial ID</span><strong>${escapeHtml(m.serial_id||"—")}</strong></div><div><span>Watermark</span><strong>${escapeHtml(m.watermark_id||"—")}</strong></div><div><span>Coin balance</span><strong>${adminNum(m.coin_balance)}</strong></div><div><span>Total visits</span><strong>${adminNum(m.visits)}</strong></div><div><span>Joined</span><strong>${adminDate(m.created_at)}</strong></div></div><div class="admin-drawer-actions"><button class="ghost-btn" data-action="copyMemberId" data-copy="${escapeHtml(m.serial_id||"")}">Copy member ID</button><button class="ghost-btn" data-action="memberStatus" data-member-id="${escapeHtml(m.id)}" data-status="${escapeHtml(m.status||"ACTIVE")}">${m.status==="SUSPENDED"?"Reactivate member":"Suspend member"}</button><button class="gold-btn" data-action="coinAdjust" data-member-id="${escapeHtml(m.id)}">Adjust coins</button></div></aside>`;
  drawer.classList.add("open"); drawer.setAttribute("aria-hidden","false");
+}
+async function memberStatus(id,status){
+ const next=status==="SUSPENDED"?"ACTIVE":"SUSPENDED";
+ const reason=window.prompt(next==="SUSPENDED"?"Reason for suspension:":"Reason for reactivation:");
+ if(!reason||reason.trim().length<3)return;
+ await api("/api/admin/members/"+encodeURIComponent(id)+"/status",{method:"POST",body:JSON.stringify({status:next,reason:reason.trim()})});
+ const r=document.getElementById("dashboard-root");if(r)await renderAdmin(r);
+}
+async function coinAdjust(id){
+ const raw=window.prompt("Coin adjustment. Use a negative number to deduct:");
+ if(raw===null)return;
+ const amount=Number(raw);if(!Number.isInteger(amount)||amount===0)return alert("Enter a non-zero whole number.");
+ const reason=window.prompt("Reason for this adjustment:");
+ if(!reason||reason.trim().length<3)return;
+ const d=await api("/api/admin/members/"+encodeURIComponent(id)+"/coin-adjustment",{method:"POST",body:JSON.stringify({amount,reason:reason.trim()})});
+ alert("Adjustment recorded. New balance: "+d.balance);
+ const r=document.getElementById("dashboard-root");if(r)await renderAdmin(r);
 }
 function closeMemberDrawer(){const d=document.getElementById("admin-member-drawer");if(d){d.classList.remove("open");d.setAttribute("aria-hidden","true")}}
 function exportAdminCsv(){
@@ -182,6 +199,8 @@ document.addEventListener("click", (event) => {
   case "exportAdmin": exportAdminCsv(); break;
   case "closeMemberDrawer": closeMemberDrawer(); break;
   case "copyMemberId": { const value=el.dataset.copy||""; if(value) navigator.clipboard?.writeText(value); break; }
+  case "memberStatus": memberStatus(el.dataset.memberId,el.dataset.status).catch(err=>alert(err.message)); break;
+  case "coinAdjust": coinAdjust(el.dataset.memberId).catch(err=>alert(err.message)); break;
   case "adminQuickInvite": document.getElementById("invName")?.focus(); document.getElementById("admin-tab-overview")?.scrollIntoView({behavior:"smooth",block:"start"}); break;
  }
 });
