@@ -52,8 +52,7 @@ app.post("/api/auth/member-login",(req,res)=>{
  const p=login.safeParse(req.body);if(!p.success)return res.status(400).json({error:"Invalid credentials format"});
  const u=db.prepare("SELECT * FROM users WHERE email=? AND role='MEMBER' AND status='ACTIVE'").get(p.data.email.toLowerCase());
  if(!u||!verifyPassword(p.data.password,u.password_hash))return res.status(401).json({error:"Invalid credentials"});
- transaction(()=>{const fresh=db.prepare("SELECT * FROM users WHERE id=?").get(u.id);if(!fresh.welcome_credited){db.prepare("UPDATE users SET coin_balance=coin_balance+300,welcome_credited=1 WHERE id=?").run(u.id);const bal=fresh.coin_balance+300;db.prepare("INSERT INTO wallet_transactions(member_id,type,amount,balance_after,reference,note) VALUES(?,?,?,?,?,?)").run(u.id,"WELCOME",300,bal,randomCode("WELCOME"),"300 welcome coins");audit(u.id,"WELCOME_CREDIT","USER",u.id)}});
- const fresh=db.prepare("SELECT * FROM users WHERE id=?").get(u.id);res.json({token:signToken(fresh),user:safeUser(fresh)});
+ audit(u.id,"LOGIN","USER",u.id);res.json({token:signToken(u),user:safeUser(u)});
 });
 app.post("/api/auth/branch-login",(req,res)=>{
  const p=z.object({clubName:z.string(),managerContact:z.string(),password:z.string()}).safeParse(req.body);if(!p.success)return res.status(400).json({error:"Invalid login format"});
@@ -178,7 +177,7 @@ app.post("/api/branch/exit",auth(["BRANCH_MANAGER"]),(req,res)=>{
 app.post("/api/branch/pos",auth(["BRANCH_MANAGER"]),(req,res)=>res.status(410).json({error:"Legacy coin POS is disabled. Merchant checkout requires an authorised issuer."}));
 app.post("/api/branch/cash-topup",auth(["BRANCH_MANAGER"]),(req,res)=>res.status(410).json({error:"Cash-to-coin top-up is disabled. No cash desk coin issuance is permitted."}));
 app.get("/api/member/wallet",auth(["MEMBER"]),(req,res)=>res.status(410).json({error:"Legacy internal coin balances are not a payment wallet. Issuer integration is pending."}));
-app.get("/api/member/card",auth(["MEMBER"]),(req,res)=>{const u=db.prepare("SELECT * FROM users WHERE id=?").get(req.user.sub);res.json({memberName:u.full_name,designation:u.designation,serialId:u.serial_id,watermarkId:u.watermark_id,coinBalance:u.coin_balance,cardText:"INVITE ONLY · PRIVATE VIP MEMBERSHIP"})});
+app.get("/api/member/card",auth(["MEMBER"]),(req,res)=>{const u=db.prepare("SELECT * FROM users WHERE id=?").get(req.user.sub);res.json({memberName:u.full_name,designation:u.designation,serialId:u.serial_id,watermarkId:u.watermark_id,cardText:"INVITE ONLY · PRIVATE VIP MEMBERSHIP"})});
 const paymentIntentSchema=z.object({amount:z.number().int().positive().max(100000),method:z.enum(["UPI","CARD","NETBANKING","USDT"]),idempotencyKey:z.string().min(16).max(100)});
 const PAYMENT_HMAC=process.env.PAYMENT_HMAC_SECRET||"dev-only-change-me";
 function paymentSignature(body){return crypto.createHmac("sha256",PAYMENT_HMAC).update(body).digest("hex")}
