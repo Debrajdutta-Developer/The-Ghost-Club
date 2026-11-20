@@ -1,5 +1,6 @@
 const API_BASE=(window.GHOST_API_BASE||"").replace(/\/$/,"");
 let token=localStorage.getItem("ghost_token"),role=localStorage.getItem("ghost_role"),currentUser=null;
+let adminState={members:[],branches:[],payments:[],audit:[],access:[]};
 function apiUrl(path){return API_BASE+path;}
 function consumeOAuthToken(){const p=new URLSearchParams(location.search),oauthToken=p.get("oauth_token");if(!oauthToken)return false;token=oauthToken;role=null;currentUser=null;localStorage.setItem("ghost_token",token);localStorage.removeItem("ghost_role");history.replaceState({},document.title,location.pathname+location.hash);return true;}
 const $=s=>document.querySelector(s);
@@ -69,7 +70,7 @@ function adminChart(daily){
 }
 function adminTableRows(items,kind){
  if(!items.length)return '<tr><td colspan="8" class="empty-state">No records found.</td></tr>';
- if(kind==="members")return items.map(x=>`<tr><td><strong>${escapeHtml(x.full_name)}</strong><small>${escapeHtml(x.designation||"Member")}</small></td><td>${escapeHtml(x.serial_id||"—")}</td><td>${escapeHtml(x.watermark_id||"—")}</td><td>${adminNum(x.coin_balance)}</td><td>${adminNum(x.visits)}</td><td>${adminDate(x.created_at)}</td></tr>`).join("");
+ if(kind==="members")return items.map(x=>`<tr data-member-row="${escapeHtml(x.id)}" tabindex="0" title="Open member details"><td><strong>${escapeHtml(x.full_name)}</strong><small>${escapeHtml(x.designation||"Member")}</small></td><td>${escapeHtml(x.serial_id||"—")}</td><td>${escapeHtml(x.watermark_id||"—")}</td><td>${adminNum(x.coin_balance)}</td><td>${adminNum(x.visits)}</td><td>${adminDate(x.created_at)}</td></tr>`).join("");
  if(kind==="branches")return items.map(x=>`<tr><td><strong>${escapeHtml(x.club_name)}</strong><small>${escapeHtml(x.manager_name||"—")}</small></td><td>${x.active?"ACTIVE":"OFFLINE"}</td><td>${adminNum(x.todayEntries)}</td><td>${adminNum(x.inside)}</td><td>${adminNum(x.managers)}</td></tr>`).join("");
  if(kind==="payments")return items.map(x=>`<tr><td>${escapeHtml(x.reference)}</td><td>${escapeHtml(x.full_name)}</td><td>${escapeHtml(x.method)}</td><td>${adminNum(x.amount)}</td><td><span class="status-pill ${String(x.status).toLowerCase()}">${escapeHtml(x.status)}</span></td><td>${adminDate(x.created_at)}</td></tr>`).join("");
  if(kind==="audit")return items.map(x=>`<tr><td>${adminDate(x.created_at)}</td><td><strong>${escapeHtml(x.action)}</strong></td><td>${escapeHtml(x.entity_type)} #${escapeHtml(x.entity_id||"—")}</td><td>${escapeHtml(x.actor)}</td></tr>`).join("");
@@ -77,8 +78,9 @@ function adminTableRows(items,kind){
 }
 async function renderAdmin(root){
  const d=await api("/api/admin/dashboard");
+ adminState={members:d.members||[],branches:d.branches||[],payments:d.payments||[],audit:d.audit||[],access:d.access||[]};
  root.innerHTML=shell("Super Admin",`
- <div class="admin-toolbar"><div><p class="muted">Command Center · live operational overview</p></div><div class="admin-toolbar-actions"><button class="ghost-btn" data-action="refreshAdmin">↻ Refresh</button><button class="gold-btn" data-action="adminQuickInvite">+ Invite member</button></div></div>
+ <div class="admin-toolbar"><div><p class="muted">Command Center · live operational overview</p></div><div class="admin-toolbar-actions"><button class="ghost-btn" data-action="refreshAdmin">↻ Refresh</button><button class="ghost-btn" data-action="exportAdmin">⇩ Export CSV</button><button class="gold-btn" data-action="adminQuickInvite">+ Invite member</button></div></div>
  <div class="stats admin-stats">
   <div class="stat"><span>Members</span><b>${adminNum(d.stats.members)}</b><small>${adminNum(d.stats.pendingInvites)} pending invites</small></div>
   <div class="stat"><span>Active Clubs</span><b>${adminNum(d.stats.branches)}</b><small>Live branch network</small></div>
@@ -91,7 +93,7 @@ async function renderAdmin(root){
    <div class="section-title-row"><div><p class="eyebrow">TREASURY ACTIVITY</p><h3>14-day wallet flow</h3></div><div class="chart-legend"><span><i></i>Credits</span><span><b></b>Debits</span></div></div>
    <div class="admin-chart">${adminChart(d.daily)}</div>
   </section>
-  <aside class="panel admin-side"><p class="eyebrow">SYSTEM PULSE</p><div class="pulse-row"><span>Member activity</span><strong>${adminNum(d.stats.members)}</strong></div><div class="pulse-row"><span>Open visits</span><strong>${adminNum(d.stats.inside)}</strong></div><div class="pulse-row"><span>Pending payments</span><strong>${adminNum(d.stats.paymentPending)}</strong></div><div class="pulse-row"><span>Pending invites</span><strong>${adminNum(d.stats.pendingInvites)}</strong></div><div class="admin-status"><span class="live-dot"></span> Operational</div></aside>
+  <aside class="panel admin-side"><p class="eyebrow">SYSTEM PULSE</p><div class="pulse-row"><span>Member activity</span><strong>${adminNum(d.stats.members)}</strong></div><div class="pulse-row"><span>Open visits</span><strong>${adminNum(d.stats.inside)}</strong></div><div class="pulse-row"><span>Pending payments</span><strong>${adminNum(d.stats.paymentPending)}</strong></div><div class="pulse-row"><span>Pending invites</span><strong>${adminNum(d.stats.pendingInvites)}</strong></div><div class="admin-status"><span class="live-dot"></span> Operational</div><div class="admin-alerts"><div><span>Attention</span><strong>${adminNum(d.stats.pendingInvites)} invites awaiting redemption</strong></div><div><span>Payments</span><strong>${adminNum(d.stats.paymentPending)} payment intents pending</strong></div></div></aside>
  </div>
  <div class="admin-tabs" role="tablist">
   <button class="admin-tab active" data-admin-tab="overview">Overview</button><button class="admin-tab" data-admin-tab="members">Members</button><button class="admin-tab" data-admin-tab="branches">Clubs</button><button class="admin-tab" data-admin-tab="payments">Payments</button><button class="admin-tab" data-admin-tab="audit">Audit</button>
@@ -102,7 +104,7 @@ async function renderAdmin(root){
    <div class="panel"><p class="eyebrow">CLUB PERFORMANCE</p><h3>Today's activity</h3><div class="branch-list">${d.branches.slice(0,6).map(x=>`<div class="branch-row"><div><strong>${escapeHtml(x.club_name)}</strong><small>${escapeHtml(x.manager_name||"Manager")}</small></div><div><b>${adminNum(x.todayEntries)}</b><small>entries</small></div><div><b>${adminNum(x.inside)}</b><small>inside</small></div></div>`).join("")||'<p class="muted">No clubs yet.</p>'}</div></div>
   </div>
  </div>
- <div id="admin-tab-members" class="admin-tab-panel"><div class="panel"><div class="section-title-row"><div><p class="eyebrow">MEMBER DIRECTORY</p><h3>Members</h3></div><input class="admin-search" id="adminMemberSearch" placeholder="Search name, serial or watermark"></div><div class="table-wrap"><table class="data-table"><thead><tr><th>Member</th><th>Serial</th><th>Watermark</th><th>Coins</th><th>Visits</th><th>Joined</th></tr></thead><tbody id="adminMembersBody">${adminTableRows(d.members,"members")}</tbody></table></div></div></div>
+ <div id="admin-tab-members" class="admin-tab-panel"><div class="panel"><div class="section-title-row"><div><p class="eyebrow">MEMBER DIRECTORY</p><h3>Members</h3><p class="muted admin-hint">Tap a member row to inspect their profile.</p></div><input class="admin-search" id="adminMemberSearch" placeholder="Search name, serial or watermark"></div><div class="table-wrap"><table class="data-table"><thead><tr><th>Member</th><th>Serial</th><th>Watermark</th><th>Coins</th><th>Visits</th><th>Joined</th></tr></thead><tbody id="adminMembersBody">${adminTableRows(d.members,"members")}</tbody></table></div></div></div>
  <div id="admin-tab-branches" class="admin-tab-panel"><div class="panel"><div class="section-title-row"><div><p class="eyebrow">CLUB NETWORK</p><h3>Clubs & operations</h3></div><button class="gold-btn" data-admin-tab="create">+ Register club</button></div><div class="table-wrap"><table class="data-table"><thead><tr><th>Club</th><th>Status</th><th>Today</th><th>Inside</th><th>Managers</th></tr></thead><tbody>${adminTableRows(d.branches,"branches")}</tbody></table></div></div></div>
  <div id="admin-tab-payments" class="admin-tab-panel"><div class="panel"><div class="section-title-row"><div><p class="eyebrow">PAYMENT MONITOR</p><h3>Payment intents</h3></div><span class="status-pill pending">${adminNum(d.stats.paymentPending)} pending</span></div><div class="table-wrap"><table class="data-table"><thead><tr><th>Reference</th><th>Member</th><th>Method</th><th>Amount</th><th>Status</th><th>Created</th></tr></thead><tbody>${adminTableRows(d.payments,"payments")}</tbody></table></div></div></div>
  <div id="admin-tab-audit" class="admin-tab-panel"><div class="panel"><p class="eyebrow">SECURITY TRAIL</p><h3>Recent audit events</h3><div class="table-wrap"><table class="data-table"><thead><tr><th>Time</th><th>Action</th><th>Entity</th><th>Actor</th></tr></thead><tbody>${adminTableRows(d.audit,"audit")}</tbody></table></div></div></div>
@@ -114,6 +116,18 @@ async function renderAdmin(root){
 function switchAdminTab(name){
  document.querySelectorAll(".admin-tab").forEach(b=>b.classList.toggle("active",b.dataset.adminTab===name));
  document.querySelectorAll(".admin-tab-panel").forEach(p=>p.classList.toggle("active",p.id==="admin-tab-"+name));
+}
+function openAdminMember(memberId){
+ const m=adminState.members.find(x=>String(x.id)===String(memberId)); if(!m)return;
+ const drawer=document.getElementById("admin-member-drawer"); if(!drawer)return;
+ drawer.innerHTML=`<div class="admin-drawer-backdrop" data-action="closeMemberDrawer"></div><aside class="admin-drawer-panel"><button class="close" data-action="closeMemberDrawer">×</button><p class="eyebrow">MEMBER PROFILE</p><h3>${escapeHtml(m.full_name)}</h3><p class="muted">${escapeHtml(m.designation||"Member")}</p><div class="member-profile-grid"><div><span>Serial ID</span><strong>${escapeHtml(m.serial_id||"—")}</strong></div><div><span>Watermark</span><strong>${escapeHtml(m.watermark_id||"—")}</strong></div><div><span>Coin balance</span><strong>${adminNum(m.coin_balance)}</strong></div><div><span>Total visits</span><strong>${adminNum(m.visits)}</strong></div><div><span>Joined</span><strong>${adminDate(m.created_at)}</strong></div></div><div class="admin-drawer-actions"><button class="ghost-btn" data-action="copyMemberId" data-copy="${escapeHtml(m.serial_id||"")}">Copy member ID</button></div></aside>`;
+ drawer.classList.add("open"); drawer.setAttribute("aria-hidden","false");
+}
+function closeMemberDrawer(){const d=document.getElementById("admin-member-drawer");if(d){d.classList.remove("open");d.setAttribute("aria-hidden","true")}}
+function exportAdminCsv(){
+ const rows=adminState.members||[], header=["Full Name","Designation","Serial ID","Watermark ID","Coins","Visits","Joined"];
+ const csv=[header,...rows.map(x=>[x.full_name,x.designation,x.serial_id,x.watermark_id,x.coin_balance,x.visits,x.created_at])].map(r=>r.map(v=>`"${String(v??"").replace(/"/g,'""')}"`).join(",")).join("\n");
+ const blob=new Blob([csv],{type:"text/csv;charset=utf-8"}),url=URL.createObjectURL(blob),a=document.createElement("a"); a.href=url;a.download="the-ghost-club-members.csv";document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);
 }
 async function createInvite(e){e.preventDefault();try{const d=await api("/api/admin/invites",{method:"POST",body:JSON.stringify({fullName:$("#invName").value,designation:$("#invDesig").value,contact:$("#invContact").value})});$("#inviteOut").innerHTML=`<div class="status">Code: <b>${d.inviteCode}</b><br>Watermark: <b>${d.watermarkId}</b><br>Expires: ${d.expiresAt}</div>`}catch(err){$("#inviteOut").textContent=err.message}}
 async function createBranch(e){e.preventDefault();try{const d=await api("/api/admin/branches",{method:"POST",body:JSON.stringify({clubName:$("#clubName").value,secretLocation:$("#location").value,managerName:$("#mgrName").value,managerContact:$("#mgrContact").value,password:$("#mgrPass").value})});$("#branchOut").innerHTML=`<div class="status">Branch ${d.branchId} created.<br>Manager login: ${d.managerLogin}</div>`}catch(err){$("#branchOut").textContent=err.message}}
@@ -164,10 +178,14 @@ document.addEventListener("click", (event) => {
   case "saveAssets": saveAssets(event); break;
   case "scanExit": scanExit(); break;
   case "refreshAdmin": { const r=document.getElementById("dashboard-root"); if(r) renderAdmin(r).catch(err=>alert(err.message)); break; }
+  case "exportAdmin": exportAdminCsv(); break;
+  case "closeMemberDrawer": closeMemberDrawer(); break;
+  case "copyMemberId": { const value=el.dataset.copy||""; if(value) navigator.clipboard?.writeText(value); break; }
   case "adminQuickInvite": document.getElementById("invName")?.focus(); document.getElementById("admin-tab-overview")?.scrollIntoView({behavior:"smooth",block:"start"}); break;
  }
 });
 document.addEventListener("click", (event) => {
+ const row=event.target.closest("[data-member-row]"); if(row){openAdminMember(row.dataset.memberRow);return}
  const tab=event.target.closest("[data-admin-tab]");
  if(tab){switchAdminTab(tab.dataset.adminTab);return}
 });
