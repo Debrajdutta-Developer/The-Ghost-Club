@@ -38,15 +38,26 @@ test("closed-loop rejects independent third-party merchants", () => {
   assert.throws(() => validateMerchantForModel({ ...merchant, isIndependentThirdParty: true }, config), { code: "THIRD_PARTY_NOT_ALLOWED" });
 });
 
-test("TSP requires provider approval and each merchant PA onboarding approval", () => {
-  const config = { model: "TSP_MARKETPLACE", provider: "approved-pa-reference", providerApproved: true };
+test("TSP requires compliance, provider, and per-merchant PA onboarding approval", () => {
+  const config = {
+    model: "TSP_MARKETPLACE",
+    provider: "approved-pa-reference",
+    providerApproved: true,
+    complianceApproved: true,
+  };
   assert.equal(validateMerchantForModel(merchant, config), true);
   assert.throws(() => validateMerchantForModel({ ...merchant, paOnboardingStatus: "pending" }, config), { code: "PA_OR_MERCHANT_NOT_APPROVED" });
   assert.throws(() => validateMerchantForModel(merchant, { ...config, providerApproved: false }), { code: "PA_OR_MERCHANT_NOT_APPROVED" });
+  assert.throws(() => validateMerchantForModel(merchant, { ...config, complianceApproved: false }), { code: "COMPLIANCE_NOT_APPROVED" });
 });
 
 test("all models require approved merchant KYC and a legal-entity reference", () => {
-  const config = { model: "TSP_MARKETPLACE", provider: "approved-pa-reference", providerApproved: true };
+  const config = {
+    model: "TSP_MARKETPLACE",
+    provider: "approved-pa-reference",
+    providerApproved: true,
+    complianceApproved: true,
+  };
   assert.throws(() => validateMerchantForModel({ ...merchant, kycStatus: "pending" }, config), { code: "MERCHANT_KYC_NOT_APPROVED" });
   assert.throws(() => validateMerchantForModel({ ...merchant, legalEntityId: null }, config), { code: "LEGAL_ENTITY_REQUIRED" });
 });
