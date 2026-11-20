@@ -45,6 +45,9 @@ export function validateMerchantForModel(merchant, config) {
   }
 
   if (config.model === "TSP_MARKETPLACE") {
+    if (!config.complianceApproved) {
+      throw new PaymentModelError("The exact payment model and funds flow require documented compliance approval", "COMPLIANCE_NOT_APPROVED");
+    }
     if (!config.providerApproved || !config.provider || merchant.paOnboardingStatus !== "approved") {
       throw new PaymentModelError("Payment provider and this merchant must be formally approved", "PA_OR_MERCHANT_NOT_APPROVED");
     }
