@@ -6,14 +6,13 @@ Ghost Club may develop a provider-neutral TSP marketplace architecture, but the 
 
 The implementation does not connect to a live Payment Aggregator, bank, UPI rail, card network, wallet issuer, escrow account, or settlement API.
 
-## Current business facts supplied by the project owner
+## Business and registration checks
 
-- The Udyam registration is stated to be a proprietorship in the grandmother's name, using her PAN.
-- A proprietorship is not a separate legal person from its proprietor. The proprietor is responsible for the business and its contracts.
-- Udyam registration is MSME registration. It does not by itself authorise payment aggregation, PPI issuance, wallet operation, or marketplace settlement.
-- Do not represent the grandmother's proprietorship as the owner of independent Sub-Clubs unless that is the genuine legal and commercial arrangement and she accepts the obligations.
+The project owner has stated that an Udyam registration exists for a proprietorship. Before any provider application, the actual proprietor and legal entity must be verified against the certificate, business records, contracts, and provider requirements.
 
-Verify these facts against the actual Udyam certificate, business records, contracts, and provider requirements before onboarding. Never commit PAN, Aadhaar, certificate scans, bank details, or identity documents to this repository.
+A proprietorship is not a separate legal person from its proprietor. The proprietor is responsible for the business and its contracts. Udyam registration is MSME registration; it does not by itself authorise payment aggregation, PPI issuance, wallet operation, or marketplace settlement.
+
+Do not represent one proprietor's business as the owner of independent Sub-Clubs unless that is the genuine legal and commercial arrangement and the proprietor accepts the obligations. Never commit PAN, Aadhaar, certificate scans, bank details, or identity documents to this repository.
 
 ## Supported software modes
 
