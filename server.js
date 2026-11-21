@@ -153,7 +153,15 @@ app.get("/api/admin/dashboard",auth(["ADMIN"]),(req,res)=>{
   FROM access_logs a JOIN users u ON u.id=a.member_id JOIN branches b ON b.id=a.branch_id
   ORDER BY a.id DESC LIMIT 50
  `).all();
- res.json({stats,daily,branches,members,payments,audit,access});
+ const payload={stats,daily,branches,members,payments,audit,access};
+ const valid=payload.stats&&Number.isFinite(payload.stats.members)&&Number.isFinite(payload.stats.branches)&&
+  Array.isArray(payload.daily)&&Array.isArray(payload.branches)&&Array.isArray(payload.members)&&
+  Array.isArray(payload.payments)&&Array.isArray(payload.audit)&&Array.isArray(payload.access);
+ if(!valid){
+  console.error("[admin-dashboard] Response contract validation failed");
+  return res.status(500).json({error:"Admin dashboard data is temporarily unavailable",code:"ADMIN_DASHBOARD_CONTRACT_ERROR"});
+ }
+ res.json(payload);
 });
 app.post("/api/admin/members/:id/status",auth(["ADMIN"]),(req,res)=>{
  const p=z.object({status:z.enum(["ACTIVE","SUSPENDED"]),reason:z.string().min(3).max(300)}).safeParse(req.body);
@@ -202,7 +210,7 @@ app.post("/api/admin/branches",auth(["ADMIN"]),(req,res)=>{
 });
 
 app.get("/api/branch/dashboard",auth(["BRANCH_MANAGER"]),(req,res)=>{const b=db.prepare("SELECT id,club_name,parent_branch_id,hierarchy_level,active FROM branches WHERE id=?").get(req.user.branchId);if(!b)return res.status(404).json({error:"Branch not found"});const children=db.prepare("SELECT id,club_name,hierarchy_level,active FROM branches WHERE parent_branch_id=? ORDER BY club_name").all(b.id);const counts=db.prepare("SELECT COUNT(*) members FROM users WHERE role='MEMBER' AND branch_id=?").get(b.id);const activity=db.prepare("SELECT COUNT(*) entries FROM access_logs WHERE branch_id=? AND date(entry_at)=date('now')").get(b.id);res.json({branch:b,children,counts,activity})});
-app.get("/api/branch/dashboard",auth(["BRANCH_MANAGER"]),(req,res)=>{const b=db.prepare("SELECT id,club_name,parent_branch_id,hierarchy_level,active FROM branches WHERE id=?").get(req.user.branchId);if(!b)return res.status(404).json({error:"Branch not found"});const children=db.prepare("SELECT id,club_name,hierarchy_level,active FROM branches WHERE parent_branch_id=? ORDER BY club_name").all(b.id);const counts=db.prepare("SELECT COUNT(*) members FROM users WHERE role='MEMBER' AND branch_id=?").get(b.id);const activity=db.prepare("SELECT COUNT(*) entries FROM access_logs WHERE branch_id=? AND date(entry_at)=date('now')").get(b.id);res.json({branch:b,children,counts,activity})});
+
 app.post("/api/branch/entry",auth(["BRANCH_MANAGER"]),(req,res)=>{
  const p=wm.safeParse(req.body);if(!p.success)return res.status(400).json({error:"Watermark ID required"});
  try{const out=transaction(()=>{const m=db.prepare("SELECT * FROM users WHERE role='MEMBER' AND status='ACTIVE' AND watermark_id=?").get(p.data.watermarkId);if(!m)throw Error("INVALID");if(db.prepare("SELECT id FROM access_logs WHERE member_id=? AND exit_at IS NULL").get(m.id))throw Error("INSIDE");const ref=randomCode("ACCESS");const row=db.prepare("INSERT INTO access_logs(member_id,branch_id,entry_reference) VALUES(?,?,?)").run(m.id,req.user.branchId,ref);audit(req.user.sub,"MEMBER_ENTRY","ACCESS_LOG",row.lastInsertRowid,{memberId:m.id,fee:0});return{member:safeUser(db.prepare("SELECT * FROM users WHERE id=?").get(m.id)),accessId:row.lastInsertRowid,fee:0}});res.json(out)}
