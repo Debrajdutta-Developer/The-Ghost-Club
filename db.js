@@ -78,5 +78,12 @@ CREATE INDEX IF NOT EXISTS idx_wallet_member_created ON wallet_transactions(memb
 CREATE INDEX IF NOT EXISTS idx_access_branch_entry ON access_logs(branch_id,entry_at DESC);\nCREATE TABLE IF NOT EXISTS asset_preferences(\n id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL UNIQUE, card_template_url TEXT, club_logo_url TEXT, official_stamp_url TEXT,\n FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE\n);
 `);
 try { db.exec("ALTER TABLE users ADD COLUMN status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK(status IN ('ACTIVE','SUSPENDED'))"); } catch (_) {}
+try { db.exec("ALTER TABLE users ADD COLUMN card_level INTEGER NOT NULL DEFAULT 1 CHECK(card_level BETWEEN 1 AND 10)"); } catch (_) {}
+try { db.exec("ALTER TABLE users ADD COLUMN referred_by_user_id INTEGER REFERENCES users(id)"); } catch (_) {}
+try { db.exec("ALTER TABLE branches ADD COLUMN parent_branch_id INTEGER REFERENCES branches(id)"); } catch (_) {}
+try { db.exec("ALTER TABLE branches ADD COLUMN hierarchy_level INTEGER NOT NULL DEFAULT 9 CHECK(hierarchy_level BETWEEN 1 AND 9)"); } catch (_) {}
+try { db.exec("ALTER TABLE invites ADD COLUMN referrer_user_id INTEGER REFERENCES users(id)"); } catch (_) {}
+try { db.exec("ALTER TABLE invites ADD COLUMN card_level INTEGER NOT NULL DEFAULT 1 CHECK(card_level BETWEEN 1 AND 10)"); } catch (_) {}
+
 export function transaction(fn){return db.transaction(fn)();}
 export function audit(actor,action,type,id,meta={}){db.prepare("INSERT INTO audit_logs(actor_user_id,action,entity_type,entity_id,metadata_json) VALUES(?,?,?,?,?)").run(actor??null,action,type,id??null,JSON.stringify(meta));}

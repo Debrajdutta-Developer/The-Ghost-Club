@@ -47,9 +47,9 @@ app.use(express.static(publicDir));
 
 const upload=multer({dest:uploadDir,limits:{fileSize:5*1024*1024},fileFilter:(_,f,cb)=>cb(null,/^image\/(png|jpeg|webp)$/.test(f.mimetype))});
 const login=z.object({email:z.string().email(),password:z.string().min(8).max(128)});
-const invite=z.object({fullName:z.string().min(2).max(100),designation:z.string().min(2).max(100),contact:z.string().min(3).max(120)});
+const invite=z.object({fullName:z.string().min(2).max(100),designation:z.string().min(2).max(100),contact:z.string().min(3).max(120),cardLevel:z.number().int().min(1).max(10).optional()});
 const memberReg=z.object({inviteCode:z.string().min(8),email:z.string().email(),password:z.string().min(8).max(128),phone:z.string().min(5).max(30)});
-const branch=z.object({clubName:z.string().min(2).max(100),secretLocation:z.string().min(2).max(180),managerName:z.string().min(2).max(100),managerContact:z.string().min(5).max(30),password:z.string().min(8).max(128)});
+const branch=z.object({clubName:z.string().min(2).max(100),secretLocation:z.string().min(2).max(180),managerName:z.string().min(2).max(100),managerContact:z.string().min(5).max(30),password:z.string().min(8).max(128),parentBranchId:z.number().int().positive().nullable().optional()});
 const wm=z.object({watermarkId:z.string().min(8).max(40)});
 const charge=z.object({watermarkId:z.string(),amount:z.number().int().positive().max(100000),note:z.string().max(200).optional()});
 
@@ -80,7 +80,7 @@ app.post("/api/auth/member-register",(req,res)=>{
  if(!inv)return res.status(400).json({error:"Invite code is invalid, expired, or already redeemed"});
  if(db.prepare("SELECT id FROM users WHERE email=?").get(p.data.email.toLowerCase()))return res.status(409).json({error:"Email already registered"});
  const serial="GHOST-"+crypto.randomBytes(4).toString("hex").toUpperCase();let u;
- transaction(()=>{const r=db.prepare("INSERT INTO users(role,email,phone,password_hash,full_name,designation,serial_id,watermark_id,watermark_hash) VALUES('MEMBER',?,?,?,?,?,?,?,?)").run(p.data.email.toLowerCase(),p.data.phone,hashPassword(p.data.password),inv.full_name,inv.designation,serial,inv.watermark_id,hashValue(inv.watermark_id));db.prepare("UPDATE invites SET redeemed_at=datetime('now') WHERE id=?").run(inv.id);u=db.prepare("SELECT * FROM users WHERE id=?").get(r.lastInsertRowid);audit(null,"INVITE_REDEEMED","INVITE",inv.id,{memberId:u.id})});
+ transaction(()=>{const r=db.prepare("INSERT INTO users(role,email,phone,password_hash,full_name,designation,serial_id,watermark_id,watermark_hash,card_level,referred_by_user_id) VALUES('MEMBER',?,?,?,?,?,?,?,?,?,?)").run(p.data.email.toLowerCase(),p.data.phone,hashPassword(p.data.password),inv.full_name,inv.designation,serial,inv.watermark_id,hashValue(inv.watermark_id),inv.card_level||1,inv.referrer_user_id||null);db.prepare("UPDATE invites SET redeemed_at=datetime('now') WHERE id=?").run(inv.id);u=db.prepare("SELECT * FROM users WHERE id=?").get(r.lastInsertRowid);audit(null,"INVITE_REDEEMED","INVITE",inv.id,{memberId:u.id})});
  res.status(201).json({token:signToken(u),user:safeUser(u)});
 });
 app.post("/api/auth/logout",auth(["ADMIN","BRANCH_MANAGER","MEMBER"]),(req,res)=>{
@@ -91,8 +91,8 @@ app.get("/api/me",auth(["ADMIN","BRANCH_MANAGER","MEMBER"]),(req,res)=>{const u=
 app.post("/api/admin/invites",auth(["ADMIN"]),(req,res)=>{
  const p=invite.safeParse(req.body);if(!p.success)return res.status(400).json({error:"Invalid invite details"});
  const code=randomCode("INV"),seed=crypto.randomBytes(4).toString("hex").toUpperCase(),watermark="GHOST-WM-"+seed.slice(0,4)+"-"+seed.slice(4,6),expires=new Date(Date.now()+7*86400000).toISOString();
- const r=db.prepare("INSERT INTO invites(code_hash,full_name,designation,contact,watermark_id,expires_at) VALUES(?,?,?,?,?,?)").run(hashValue(code),p.data.fullName,p.data.designation,p.data.contact,watermark,expires);
- audit(req.user.sub,"INVITE_CREATED","INVITE",r.lastInsertRowid);res.status(201).json({inviteCode:code,watermarkId:watermark,expiresAt:expires,fullName:p.data.fullName});
+ const r=db.prepare("INSERT INTO invites(code_hash,full_name,designation,contact,watermark_id,expires_at,referrer_user_id,card_level) VALUES(?,?,?,?,?,?,?,?)").run(hashValue(code),p.data.fullName,p.data.designation,p.data.contact,watermark,expires,req.user.sub,p.data.cardLevel||1);
+ audit(req.user.sub,"INVITE_CREATED","INVITE",r.lastInsertRowid);res.status(201).json({inviteCode:code,watermarkId:watermark,expiresAt:expires,fullName:p.data.fullName,cardLevel:p.data.cardLevel||1,referralRecorded:true});
 });
 app.get("/api/admin/overview",auth(["ADMIN"]),(req,res)=>{
  const stats={
@@ -125,14 +125,14 @@ app.get("/api/admin/dashboard",auth(["ADMIN"]),(req,res)=>{
   GROUP BY date(created_at) ORDER BY day
  `).all();
  const branches=db.prepare(`
-  SELECT b.id,b.club_name,b.manager_name,b.active,
+  SELECT b.id,b.club_name,b.manager_name,b.active,b.parent_branch_id,b.hierarchy_level,
    (SELECT COUNT(*) FROM users u WHERE u.branch_id=b.id AND u.role='BRANCH_MANAGER') managers,
    (SELECT COUNT(*) FROM access_logs a WHERE a.branch_id=b.id AND date(a.entry_at)=date('now')) todayEntries,
    (SELECT COUNT(*) FROM access_logs a WHERE a.branch_id=b.id AND a.exit_at IS NULL) inside
   FROM branches b ORDER BY todayEntries DESC,b.id DESC
  `).all();
  const members=db.prepare(`
-  SELECT u.id,u.full_name,u.designation,u.serial_id,u.watermark_id,u.coin_balance,u.status,u.created_at,
+  SELECT u.id,u.full_name,u.designation,u.serial_id,u.watermark_id,u.coin_balance,u.status,u.card_level,u.referred_by_user_id,u.created_at,
    (SELECT COUNT(*) FROM access_logs a WHERE a.member_id=u.id) visits
   FROM users u WHERE u.role='MEMBER' ORDER BY u.created_at DESC LIMIT 30
  `).all();
@@ -164,6 +164,15 @@ app.post("/api/admin/members/:id/status",auth(["ADMIN"]),(req,res)=>{
  audit(req.user.sub,p.data.status==="SUSPENDED"?"MEMBER_SUSPENDED":"MEMBER_REACTIVATED","USER",u.id,{reason:p.data.reason});
  res.json({ok:true,status:p.data.status});
 });
+app.post("/api/admin/members/:id/card-level",auth(["ADMIN"]),(req,res)=>{
+ const p=z.object({level:z.number().int().min(1).max(10),reason:z.string().min(3).max(300)}).safeParse(req.body);
+ if(!p.success)return res.status(400).json({error:"A valid VIP level and reason are required"});
+ const member=db.prepare("SELECT id,full_name,card_level FROM users WHERE id=? AND role='MEMBER'").get(req.params.id);
+ if(!member)return res.status(404).json({error:"Member not found"});
+ db.prepare("UPDATE users SET card_level=? WHERE id=?").run(p.data.level,member.id);
+ audit(req.user.sub,"MEMBERSHIP_LEVEL_ISSUED","USER",member.id,{from:member.card_level,to:p.data.level,reason:p.data.reason});
+ res.json({ok:true,cardLevel:p.data.level,memberName:member.full_name});
+});
 app.post("/api/admin/members/:id/coin-adjustment",auth(["ADMIN"]),(req,res)=>res.status(410).json({error:"Manual coin balance adjustment is disabled. No internal balance represents stored value."}));
 app.post("/api/admin/branches/:id/status",auth(["ADMIN"]),(req,res)=>{
  const p=z.object({active:z.boolean(),reason:z.string().min(3).max(300)}).safeParse(req.body);
@@ -176,10 +185,24 @@ app.post("/api/admin/branches/:id/status",auth(["ADMIN"]),(req,res)=>{
 });
 app.post("/api/admin/branches",auth(["ADMIN"]),(req,res)=>{
  const p=branch.safeParse(req.body);if(!p.success)return res.status(400).json({error:"Invalid branch details"});
- try{const id=transaction(()=>{const r=db.prepare("INSERT INTO branches(club_name,secret_location,manager_name,manager_contact,credential_hash) VALUES(?,?,?,?,?)").run(p.data.clubName,p.data.secretLocation,p.data.managerName,p.data.managerContact,hashPassword(p.data.password));const email="branch-"+r.lastInsertRowid+"@ghostclub.local";db.prepare("INSERT INTO users(role,email,password_hash,full_name,designation,branch_id) VALUES('BRANCH_MANAGER',?,?,?,'Branch Manager',?)").run(email,hashPassword(p.data.password),p.data.managerName,r.lastInsertRowid);audit(req.user.sub,"BRANCH_CREATED","BRANCH",r.lastInsertRowid);return r.lastInsertRowid});res.status(201).json({branchId:id,managerLogin:"branch-"+id+"@ghostclub.local",note:"Use manager contact + password at branch login."})}
- catch(e){res.status(409).json({error:String(e.message).includes("UNIQUE")?"Club name or manager contact already exists":"Branch creation failed"})}
+ try{
+  const parent=p.data.parentBranchId?db.prepare("SELECT id,hierarchy_level FROM branches WHERE id=? AND active=1").get(p.data.parentBranchId):null;
+  if(p.data.parentBranchId&&!parent)return res.status(404).json({error:"Parent branch not found"});
+  const level=parent?parent.hierarchy_level-1:9;
+  if(level<1)return res.status(400).json({error:"Maximum branch depth reached"});
+  const id=transaction(()=>{
+   const r=db.prepare("INSERT INTO branches(club_name,secret_location,manager_name,manager_contact,credential_hash,parent_branch_id,hierarchy_level) VALUES(?,?,?,?,?,?,?)").run(p.data.clubName,p.data.secretLocation,p.data.managerName,p.data.managerContact,hashPassword(p.data.password),parent?parent.id:null,level);
+   const email="branch-"+r.lastInsertRowid+"@ghostclub.local";
+   db.prepare("INSERT INTO users(role,email,password_hash,full_name,designation,branch_id) VALUES('BRANCH_MANAGER',?,?,?,'Branch Manager',?)").run(email,hashPassword(p.data.password),p.data.managerName,r.lastInsertRowid);
+   audit(req.user.sub,"BRANCH_CREATED","BRANCH",r.lastInsertRowid,{parentBranchId:parent?parent.id:null,hierarchyLevel:level});
+   return r.lastInsertRowid;
+  });
+  res.status(201).json({branchId:id,hierarchyLevel:level,managerLogin:"branch-"+id+"@ghostclub.local",note:"Use manager contact + password at branch login."});
+ }catch(e){res.status(409).json({error:String(e.message).includes("UNIQUE")?"Club name or manager contact already exists":"Branch creation failed"})}
 });
 
+app.get("/api/branch/dashboard",auth(["BRANCH_MANAGER"]),(req,res)=>{const b=db.prepare("SELECT id,club_name,parent_branch_id,hierarchy_level,active FROM branches WHERE id=?").get(req.user.branchId);if(!b)return res.status(404).json({error:"Branch not found"});const children=db.prepare("SELECT id,club_name,hierarchy_level,active FROM branches WHERE parent_branch_id=? ORDER BY club_name").all(b.id);const counts=db.prepare("SELECT COUNT(*) members FROM users WHERE role='MEMBER' AND branch_id=?").get(b.id);const activity=db.prepare("SELECT COUNT(*) entries FROM access_logs WHERE branch_id=? AND date(entry_at)=date('now')").get(b.id);res.json({branch:b,children,counts,activity})});
+app.get("/api/branch/dashboard",auth(["BRANCH_MANAGER"]),(req,res)=>{const b=db.prepare("SELECT id,club_name,parent_branch_id,hierarchy_level,active FROM branches WHERE id=?").get(req.user.branchId);if(!b)return res.status(404).json({error:"Branch not found"});const children=db.prepare("SELECT id,club_name,hierarchy_level,active FROM branches WHERE parent_branch_id=? ORDER BY club_name").all(b.id);const counts=db.prepare("SELECT COUNT(*) members FROM users WHERE role='MEMBER' AND branch_id=?").get(b.id);const activity=db.prepare("SELECT COUNT(*) entries FROM access_logs WHERE branch_id=? AND date(entry_at)=date('now')").get(b.id);res.json({branch:b,children,counts,activity})});
 app.post("/api/branch/entry",auth(["BRANCH_MANAGER"]),(req,res)=>{
  const p=wm.safeParse(req.body);if(!p.success)return res.status(400).json({error:"Watermark ID required"});
  try{const out=transaction(()=>{const m=db.prepare("SELECT * FROM users WHERE role='MEMBER' AND status='ACTIVE' AND watermark_id=?").get(p.data.watermarkId);if(!m)throw Error("INVALID");if(db.prepare("SELECT id FROM access_logs WHERE member_id=? AND exit_at IS NULL").get(m.id))throw Error("INSIDE");const ref=randomCode("ACCESS");const row=db.prepare("INSERT INTO access_logs(member_id,branch_id,entry_reference) VALUES(?,?,?)").run(m.id,req.user.branchId,ref);audit(req.user.sub,"MEMBER_ENTRY","ACCESS_LOG",row.lastInsertRowid,{memberId:m.id,fee:0});return{member:safeUser(db.prepare("SELECT * FROM users WHERE id=?").get(m.id)),accessId:row.lastInsertRowid,fee:0}});res.json(out)}
@@ -193,7 +216,7 @@ app.post("/api/branch/exit",auth(["BRANCH_MANAGER"]),(req,res)=>{
 app.post("/api/branch/pos",auth(["BRANCH_MANAGER"]),(req,res)=>res.status(410).json({error:"Legacy coin POS is disabled. Merchant checkout requires an authorised issuer."}));
 app.post("/api/branch/cash-topup",auth(["BRANCH_MANAGER"]),(req,res)=>res.status(410).json({error:"Cash-to-coin top-up is disabled. No cash desk coin issuance is permitted."}));
 app.get("/api/member/wallet",auth(["MEMBER"]),(req,res)=>res.status(410).json({error:"Legacy internal coin balances are not a payment wallet. Issuer integration is pending."}));
-app.get("/api/member/card",auth(["MEMBER"]),(req,res)=>{const u=db.prepare("SELECT * FROM users WHERE id=?").get(req.user.sub);res.json({memberName:u.full_name,designation:u.designation,serialId:u.serial_id,watermarkId:u.watermark_id,cardText:"INVITE ONLY · PRIVATE VIP MEMBERSHIP"})});
+app.get("/api/member/card",auth(["MEMBER"]),(req,res)=>{const u=db.prepare("SELECT * FROM users WHERE id=?").get(req.user.sub);res.json({memberName:u.full_name,designation:u.designation,serialId:u.serial_id,watermarkId:u.watermark_id,cardLevel:u.card_level||1,cardStatus:u.status||"ACTIVE"})});
 const paymentIntentSchema=z.object({amount:z.number().int().positive().max(100000),method:z.enum(["UPI","CARD","NETBANKING","USDT"]),idempotencyKey:z.string().min(16).max(100)});
 const PAYMENT_HMAC=process.env.PAYMENT_HMAC_SECRET||"dev-only-change-me";
 function paymentSignature(body){return crypto.createHmac("sha256",PAYMENT_HMAC).update(body).digest("hex")}
