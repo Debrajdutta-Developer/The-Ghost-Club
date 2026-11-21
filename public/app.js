@@ -23,7 +23,7 @@ function setSession(d){token=d.token;role=d.user.role;currentUser=d.user;localSt
 function showRegister(){openModal(`<div class="form"><p class="eyebrow">INVITE REDEMPTION</p><h2>Become a Member</h2><p>Only an active, single-use invitation can create a membership.</p><form data-submit="registerMember"><label>Invite code</label><input id="invite" required><label>Email</label><input id="regEmail" type="email" required><label>Phone</label><input id="phone" required><label>Password</label><input id="regPass" type="password" minlength="8" required><button class="gold-btn">Redeem invitation</button></form><div id="status"></div></div>`)}
 async function registerMember(e){e.preventDefault();try{const d=await api("/api/auth/member-register",{method:"POST",body:JSON.stringify({inviteCode:$("#invite").value,email:$("#regEmail").value,phone:$("#phone").value,password:$("#regPass").value})});setSession(d);closeModal();await renderDashboard()}catch(err){const status=$("#status");if(status)status.textContent=err.message;else alert("Registration succeeded, but the portal could not load: "+err.message)}}
 function ensureAdminButton(){
- if(!currentUser||role!=="ADMIN"||String(currentUser.email||"").toLowerCase()!=="debrajdutta200de@gmail.com")return;
+ if(!currentUser||role!=="ADMIN")return;
  for(const host of [document.querySelector(".desktop-nav"),document.querySelector(".mobile-actions")]){
   if(!host||host.querySelector('[data-action="adminPanel"]'))continue;
   const button=document.createElement("button");button.type="button";button.className="gold-btn";button.dataset.action="adminPanel";button.textContent="Admin Panel";host.appendChild(button);
@@ -52,7 +52,7 @@ async function openAdminPanel(){
  if(!token)return openAuth("member");
  const verified=await api("/api/me");
  currentUser=verified.user;role=currentUser.role;
- if(role!=="ADMIN"||String(currentUser.email||"").toLowerCase()!=="debrajdutta200de@gmail.com")throw Error("Admin access is restricted.");
+ if(role!=="ADMIN")throw Error("Admin access is restricted.");
  let root=document.getElementById("dashboard-root");
  if(!root){root=document.createElement("div");root.id="dashboard-root";document.body.appendChild(root)}
  $("#app").style.display="none";root.style.display="block";
@@ -61,7 +61,11 @@ async function openAdminPanel(){
 function closeAdminPanel(){const root=document.getElementById("dashboard-root");if(root)root.style.display="none";$("#app").style.display=""}
 function shell(title,content){return `<div class="dashboard"><div class="dash-head"><div><p class="eyebrow">THE GHOST CLUB · PRIVATE PORTAL</p><h2 style="font-family:Cinzel;margin:4px 0">${escapeHtml(title)}</h2></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="ghost-btn" data-action="closeAdminPanel">Back to website</button><button class="ghost-btn" data-action="logout">Sign out</button></div></div>${content}</div>`}
 function escapeHtml(value){return String(value??"").replace(/[&<>"']/g,ch=>ch==="&"?"&amp;":ch==="<"?"&lt;":ch===">"?"&gt;":ch.charCodeAt(0)===34?"&quot;":"&#39;")}
-function logout(){localStorage.removeItem("ghost_token");localStorage.removeItem("ghost_role");token=null;role=null;currentUser=null;location.reload()}
+async function logout(){
+ try{if(token)await api("/api/auth/logout",{method:"POST"});}
+ catch(_){}
+ localStorage.removeItem("ghost_token");localStorage.removeItem("ghost_role");token=null;role=null;currentUser=null;location.reload();
+}
 function adminNum(n){return Number(n||0).toLocaleString("en-IN")}
 function adminDate(v){if(!v)return "—";const d=new Date(v.replace(" ","T")+"Z");return Number.isNaN(d.getTime())?v:d.toLocaleString("en-IN",{day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit"})}
 function adminChart(daily){
