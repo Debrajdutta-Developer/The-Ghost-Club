@@ -94,6 +94,22 @@ app.post("/api/admin/invites",auth(["ADMIN"]),(req,res)=>{
  const r=db.prepare("INSERT INTO invites(code_hash,full_name,designation,contact,watermark_id,expires_at,referrer_user_id,card_level) VALUES(?,?,?,?,?,?,?,?)").run(hashValue(code),p.data.fullName,p.data.designation,p.data.contact,watermark,expires,req.user.sub,p.data.cardLevel||1);
  audit(req.user.sub,"INVITE_CREATED","INVITE",r.lastInsertRowid);res.status(201).json({inviteCode:code,watermarkId:watermark,expiresAt:expires,fullName:p.data.fullName,cardLevel:p.data.cardLevel||1,referralRecorded:true});
 });
+app.get("/api/admin/members/search",auth(["ADMIN"]),(req,res)=>{
+ const q=String(req.query.q||"").trim().toLowerCase();
+ if(q.length<2||q.length>120)return res.status(400).json({error:"Enter at least 2 characters to search members"});
+ const pattern="%"+q+"%";
+ const members=db.prepare(`
+  SELECT u.id,u.full_name,u.designation,u.serial_id,u.watermark_id,u.coin_balance,u.status,u.card_level,u.referred_by_user_id,u.created_at,
+   (SELECT COUNT(*) FROM access_logs a WHERE a.member_id=u.id) visits
+  FROM users u
+  WHERE u.role='MEMBER' AND (
+   LOWER(u.full_name) LIKE ? OR LOWER(COALESCE(u.email,'')) LIKE ? OR
+   LOWER(COALESCE(u.serial_id,'')) LIKE ? OR LOWER(COALESCE(u.watermark_id,'')) LIKE ?
+  )
+  ORDER BY u.created_at DESC LIMIT 50
+ `).all(pattern,pattern,pattern,pattern);
+ res.json({members});
+});
 app.get("/api/admin/overview",auth(["ADMIN"]),(req,res)=>{
  const stats={
   members:db.prepare("SELECT COUNT(*) c FROM users WHERE role='MEMBER'").get().c,

@@ -21,7 +21,7 @@ async function api(path,opts={}){opts.headers={...(opts.body&&typeof opts.body==
 async function login(e,type){e.preventDefault();$("#status").textContent="Authenticating…";try{const d=await api(type==="admin"?"/api/auth/admin-login":"/api/auth/member-login",{method:"POST",body:JSON.stringify({email:$("#email").value,password:$("#password").value})});setSession(d);closeModal();await renderDashboard()}catch(err){const status=$("#status");if(status)status.textContent=err.message;else alert("Sign-in succeeded, but the portal could not load: "+err.message)}}
 function setSession(d){token=d.token;role=d.user.role;currentUser=d.user;localStorage.setItem("ghost_token",token);localStorage.setItem("ghost_role",role)}
 function showRegister(){openModal(`<div class="form"><p class="eyebrow">INVITE REDEMPTION</p><h2>Become a Member</h2><p>Only an active, single-use invitation can create a membership.</p><form data-submit="registerMember"><label>Invite code</label><input id="invite" required><label>Email</label><input id="regEmail" type="email" required><label>Phone</label><input id="phone" required><label>Password</label><input id="regPass" type="password" minlength="8" required><button class="gold-btn">Redeem invitation</button></form><div id="status"></div></div>`)}
-async function registerMember(e){e.preventDefault();try{const d=await api("/api/auth/member-register",{method:"POST",body:JSON.stringify({inviteCode:$("#invite").value,email:$("#regEmail").value,phone:$("#phone").value,password:$("#regPass").value})});setSession(d);closeModal();await renderDashboard()}catch(err){const status=$("#status");if(status)status.textContent=err.message;else alert("Registration succeeded, but the portal could not load: "+err.message)}}
+async function registerMember(e){e.preventDefault();const status=$("#status");if(status)status.textContent="Validating invitation…";let d;try{d=await api("/api/auth/member-register",{method:"POST",body:JSON.stringify({inviteCode:$("#invite").value,email:$("#regEmail").value,phone:$("#phone").value,password:$("#regPass").value})})}catch(err){if(status)status.textContent=err.status===409?"This email already has a member account. Sign in with that account; an invite cannot create a duplicate account.":err.message;return}setSession(d);closeModal();try{await renderDashboard()}catch(err){alert("Registration completed, but the member dashboard could not load: "+err.message)}}
 function ensureAdminButton(){
  if(!currentUser||role!=="ADMIN")return;
  for(const host of [document.querySelector(".desktop-nav"),document.querySelector(".mobile-actions")]){
@@ -93,7 +93,7 @@ async function renderAdmin(root){
   audit:Array.isArray(payload.audit)?payload.audit:[],
   access:Array.isArray(payload.access)?payload.access:[]
  };
- adminState={members:d.members,branches:d.branches,payments:d.payments,audit:d.audit,access:d.access};
+ adminState={members:d.members,recentMembers:d.members,branches:d.branches,payments:d.payments,audit:d.audit,access:d.access};
  root.innerHTML=shell("Super Admin",`
  <div class="admin-toolbar"><div><p class="muted">Command Center · live operational overview</p></div><div class="admin-toolbar-actions"><button class="ghost-btn" data-action="refreshAdmin">↻ Refresh</button><button class="ghost-btn" data-action="exportAdmin">⇩ Export CSV</button><button class="gold-btn" data-action="adminQuickInvite">+ Invite member</button></div></div>
  <div class="stats admin-stats">
@@ -119,7 +119,7 @@ async function renderAdmin(root){
    <div class="panel"><p class="eyebrow">CLUB PERFORMANCE</p><h3>Today's activity</h3><div class="branch-list">${d.branches.slice(0,6).map(x=>`<div class="branch-row"><div><strong>${escapeHtml(x.club_name)}</strong><small>${escapeHtml(x.manager_name||"Manager")}</small></div><div><b>${adminNum(x.todayEntries)}</b><small>entries</small></div><div><b>${adminNum(x.inside)}</b><small>inside</small></div></div>`).join("")||'<p class="muted">No clubs yet.</p>'}</div></div>
   </div>
  </div>
- <div id="admin-tab-members" class="admin-tab-panel"><div class="panel"><div class="section-title-row"><div><p class="eyebrow">MEMBER DIRECTORY</p><h3>Members</h3><p class="muted admin-hint">Tap a member row to inspect their profile.</p></div><input class="admin-search" id="adminMemberSearch" placeholder="Search name, serial or watermark"></div><div class="table-wrap"><table class="data-table"><thead><tr><th>Member</th><th>Serial</th><th>Watermark</th><th>VIP Level</th><th>Legacy units · non-cash</th><th>Visits</th><th>Joined</th></tr></thead><tbody id="adminMembersBody">${adminTableRows(d.members,"members")}</tbody></table></div></div></div>
+ <div id="admin-tab-members" class="admin-tab-panel"><div class="panel"><div class="section-title-row"><div><p class="eyebrow">MEMBER DIRECTORY</p><h3>Members</h3><p class="muted admin-hint">Tap a member row to inspect their profile.</p></div><input class="admin-search" id="adminMemberSearch" placeholder="Search name, email, serial or watermark"><small id="adminMemberSearchStatus" class="muted">Showing the 30 most recent members. Search across the full member directory.</small></div><div class="table-wrap"><table class="data-table"><thead><tr><th>Member</th><th>Serial</th><th>Watermark</th><th>VIP Level</th><th>Legacy units · non-cash</th><th>Visits</th><th>Joined</th></tr></thead><tbody id="adminMembersBody">${adminTableRows(d.members,"members")}</tbody></table></div></div></div>
  <div id="admin-tab-branches" class="admin-tab-panel"><div class="panel"><div class="section-title-row"><div><p class="eyebrow">CLUB NETWORK</p><h3>Clubs & operations</h3></div><button class="gold-btn" data-admin-tab="create">+ Register club</button></div><div class="table-wrap"><table class="data-table"><thead><tr><th>Club</th><th>Level</th><th>Status</th><th>Today</th><th>Inside</th><th>Managers</th><th>Control</th></tr></thead><tbody>${adminTableRows(d.branches,"branches")}</tbody></table></div></div></div>
  <div id="admin-tab-payments" class="admin-tab-panel"><div class="panel"><div class="section-title-row"><div><p class="eyebrow">PAYMENT MONITOR</p><h3>Payment intents</h3></div><span class="status-pill pending">${adminNum(d.stats.paymentPending)} pending</span></div><div class="table-wrap"><table class="data-table"><thead><tr><th>Reference</th><th>Member</th><th>Method</th><th>Amount</th><th>Status</th><th>Created</th></tr></thead><tbody>${adminTableRows(d.payments,"payments")}</tbody></table></div></div></div>
  <div id="admin-tab-audit" class="admin-tab-panel"><div class="panel"><p class="eyebrow">SECURITY TRAIL</p><h3>Recent audit events</h3><div class="table-wrap"><table class="data-table"><thead><tr><th>Time</th><th>Action</th><th>Entity</th><th>Actor</th></tr></thead><tbody>${adminTableRows(d.audit,"audit")}</tbody></table></div></div></div>
@@ -262,10 +262,29 @@ document.addEventListener("click", (event) => {
  const tab=event.target.closest("[data-admin-tab]");
  if(tab){switchAdminTab(tab.dataset.adminTab);return}
 });
-document.addEventListener("input",(event)=>{
+let memberSearchRequest=0;
+document.addEventListener("input",async(event)=>{
  if(event.target.id!=="adminMemberSearch")return;
- const q=event.target.value.toLowerCase().trim();
- document.querySelectorAll("#adminMembersBody tr").forEach(row=>row.style.display=row.textContent.toLowerCase().includes(q)?"":"none");
+ const q=event.target.value.trim(),status=document.getElementById("adminMemberSearchStatus"),body=document.getElementById("adminMembersBody");
+ if(!body)return;
+ if(q.length<2){
+  adminState.members=adminState.recentMembers||[];
+  body.innerHTML=adminTableRows(adminState.members,"members");
+  if(status)status.textContent="Showing the 30 most recent members. Enter at least 2 characters to search the full directory.";
+  return;
+ }
+ const request=++memberSearchRequest;
+ if(status)status.textContent="Searching the full member directory…";
+ try{
+  const result=await api("/api/admin/members/search?q="+encodeURIComponent(q));
+  if(request!==memberSearchRequest)return;
+  adminState.members=Array.isArray(result.members)?result.members:[];
+  body.innerHTML=adminTableRows(adminState.members,"members");
+  if(status)status.textContent=adminState.members.length+" matching member(s) found.";
+ }catch(error){
+  if(request!==memberSearchRequest)return;
+  if(status)status.textContent="Member search failed: "+error.message;
+ }
 });
 document.addEventListener("submit", (event) => {
  const form=event.target.closest("form[data-submit]"); if(!form)return;
