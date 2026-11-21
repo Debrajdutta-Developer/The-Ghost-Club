@@ -1,7 +1,9 @@
 # Neon PostgreSQL migration plan
 
 ## Status
-This PR adds the initial PostgreSQL schema only. It does **not** switch the live application from SQLite to Neon and must not be described as a completed production migration.
+This branch adds the initial PostgreSQL schema, a PostgreSQL connection pool/transaction helper, and a guarded migration command. It does **not** switch the live application from SQLite to Neon and must not be described as a completed production migration.
+
+The existing `server.js`, `auth.js`, and `scripts/seed.js` still use synchronous `better-sqlite3` calls. The new `postgres.js` module is currently additive and is not imported by the live server.
 
 ## Target architecture
 - Neon PostgreSQL: accounts, roles, clubs, invites, memberships, access events, sessions and audit records.
@@ -9,15 +11,17 @@ This PR adds the initial PostgreSQL schema only. It does **not** switch the live
 - Render: application hosting and secret environment variables.
 
 ## Fresh database setup
-1. Confirm the selected Neon project/branch is the intended Ghost Club production database.
-2. Back up/export any data that must be retained.
-3. For a genuinely empty database only, run `migrations/001_initial_postgres.sql` once in the Neon SQL Editor.
-4. Confirm the tables and indexes exist before application cutover.
+1. Confirm the selected Neon project/branch is the intended Ghost Club database.
+2. Confirm the database is empty, or take and verify a backup before any schema work.
+3. Keep the pooled Neon connection string in Render as `DATABASE_URL`. Keep the unpooled string in a private administrative environment as `DATABASE_URL_UNPOOLED`.
+4. From a trusted local/cloud shell with the repository checked out, run `npm install` and then `npm run db:migrate`. The runner prefers `DATABASE_URL_UNPOOLED`, uses a PostgreSQL advisory lock, records the migration in `schema_migrations`, and safely skips it on subsequent runs.
+5. Alternatively, review and run `migrations/001_initial_postgres.sql` once in the Neon SQL Editor. Do not run both methods concurrently.
+6. Verify the expected tables and indexes in Neon before application cutover.
+
+The migration runner targets whichever database the supplied connection string identifies. Double-check the Neon project and branch before running it. Never paste either connection string into chat or commit it to Git.
 
 ## Application cutover is a separate required change
-The current application still uses synchronous `better-sqlite3` calls. PostgreSQL access is asynchronous, so the server routes, authentication/session middleware, seed process and transaction boundaries must be refactored to use a PostgreSQL pool and awaited queries. Merely setting `DATABASE_URL` in Render does not switch the application.
-
-Use the pooled Neon connection string as `DATABASE_URL` for the long-running Render web service. Keep the unpooled connection string private for administrative/migration tasks. Never paste either value into chat or commit it to Git.
+PostgreSQL access is asynchronous, so all server routes, authentication/session middleware, seed logic, and transaction boundaries must be refactored to use awaited queries from the pool. Merely setting `DATABASE_URL` in Render does not switch the application. Do not change Render's start command to assume PostgreSQL until that refactor and PostgreSQL CI tests are complete.
 
 ## Security and product boundaries
 - Never commit connection strings, Google service-account keys, OAuth tokens, passwords or member PII.
@@ -30,4 +34,5 @@ Use the pooled Neon connection string as `DATABASE_URL` for the long-running Ren
 - CI tests against PostgreSQL, not only SQLite.
 - Admin seed is idempotent and does not overwrite an existing admin.
 - Login, invite redemption, referral, member search, card-level changes, dashboard, sessions and audit logging are tested.
+- Google Drive upload/download permissions are tested; no private profile image should become public by default.
 - Verify Render deployment and health endpoint after cutover.
