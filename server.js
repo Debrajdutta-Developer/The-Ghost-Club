@@ -47,7 +47,7 @@ app.use(express.static(publicDir));
 
 const upload=multer({dest:uploadDir,limits:{fileSize:5*1024*1024},fileFilter:(_,f,cb)=>cb(null,/^image\/(png|jpeg|webp)$/.test(f.mimetype))});
 const login=z.object({email:z.string().email(),password:z.string().min(8).max(128)});
-const invite=z.object({fullName:z.string().min(2).max(100),designation:z.string().min(2).max(100),contact:z.string().min(3).max(120)});
+const invite=z.object({fullName:z.string().min(2).max(100),designation:z.string().min(2).max(100),contact:z.string().min(3).max(120),cardLevel:z.number().int().min(1).max(10).optional()});
 const memberReg=z.object({inviteCode:z.string().min(8),email:z.string().email(),password:z.string().min(8).max(128),phone:z.string().min(5).max(30)});
 const branch=z.object({clubName:z.string().min(2).max(100),secretLocation:z.string().min(2).max(180),managerName:z.string().min(2).max(100),managerContact:z.string().min(5).max(30),password:z.string().min(8).max(128),parentBranchId:z.number().int().positive().nullable().optional()});
 const wm=z.object({watermarkId:z.string().min(8).max(40)});
@@ -80,7 +80,7 @@ app.post("/api/auth/member-register",(req,res)=>{
  if(!inv)return res.status(400).json({error:"Invite code is invalid, expired, or already redeemed"});
  if(db.prepare("SELECT id FROM users WHERE email=?").get(p.data.email.toLowerCase()))return res.status(409).json({error:"Email already registered"});
  const serial="GHOST-"+crypto.randomBytes(4).toString("hex").toUpperCase();let u;
- transaction(()=>{const r=db.prepare("INSERT INTO users(role,email,phone,password_hash,full_name,designation,serial_id,watermark_id,watermark_hash) VALUES('MEMBER',?,?,?,?,?,?,?,?)").run(p.data.email.toLowerCase(),p.data.phone,hashPassword(p.data.password),inv.full_name,inv.designation,serial,inv.watermark_id,hashValue(inv.watermark_id));db.prepare("UPDATE invites SET redeemed_at=datetime('now') WHERE id=?").run(inv.id);u=db.prepare("SELECT * FROM users WHERE id=?").get(r.lastInsertRowid);audit(null,"INVITE_REDEEMED","INVITE",inv.id,{memberId:u.id})});
+ transaction(()=>{const r=db.prepare("INSERT INTO users(role,email,phone,password_hash,full_name,designation,serial_id,watermark_id,watermark_hash,card_level,referred_by_user_id) VALUES('MEMBER',?,?,?,?,?,?,?,?,?,?)").run(p.data.email.toLowerCase(),p.data.phone,hashPassword(p.data.password),inv.full_name,inv.designation,serial,inv.watermark_id,hashValue(inv.watermark_id),inv.card_level||1,inv.referrer_user_id||null);db.prepare("UPDATE invites SET redeemed_at=datetime('now') WHERE id=?").run(inv.id);u=db.prepare("SELECT * FROM users WHERE id=?").get(r.lastInsertRowid);audit(null,"INVITE_REDEEMED","INVITE",inv.id,{memberId:u.id})});
  res.status(201).json({token:signToken(u),user:safeUser(u)});
 });
 app.post("/api/auth/logout",auth(["ADMIN","BRANCH_MANAGER","MEMBER"]),(req,res)=>{
@@ -91,8 +91,8 @@ app.get("/api/me",auth(["ADMIN","BRANCH_MANAGER","MEMBER"]),(req,res)=>{const u=
 app.post("/api/admin/invites",auth(["ADMIN"]),(req,res)=>{
  const p=invite.safeParse(req.body);if(!p.success)return res.status(400).json({error:"Invalid invite details"});
  const code=randomCode("INV"),seed=crypto.randomBytes(4).toString("hex").toUpperCase(),watermark="GHOST-WM-"+seed.slice(0,4)+"-"+seed.slice(4,6),expires=new Date(Date.now()+7*86400000).toISOString();
- const r=db.prepare("INSERT INTO invites(code_hash,full_name,designation,contact,watermark_id,expires_at) VALUES(?,?,?,?,?,?)").run(hashValue(code),p.data.fullName,p.data.designation,p.data.contact,watermark,expires);
- audit(req.user.sub,"INVITE_CREATED","INVITE",r.lastInsertRowid);res.status(201).json({inviteCode:code,watermarkId:watermark,expiresAt:expires,fullName:p.data.fullName});
+ const r=db.prepare("INSERT INTO invites(code_hash,full_name,designation,contact,watermark_id,expires_at,referrer_user_id,card_level) VALUES(?,?,?,?,?,?,?,?)").run(hashValue(code),p.data.fullName,p.data.designation,p.data.contact,watermark,expires,req.user.sub,p.data.cardLevel||1);
+ audit(req.user.sub,"INVITE_CREATED","INVITE",r.lastInsertRowid);res.status(201).json({inviteCode:code,watermarkId:watermark,expiresAt:expires,fullName:p.data.fullName,cardLevel:p.data.cardLevel||1,referralRecorded:true});
 });
 app.get("/api/admin/overview",auth(["ADMIN"]),(req,res)=>{
  const stats={
