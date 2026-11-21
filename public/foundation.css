@@ -45,3 +45,5 @@ body{background:
   .stat{padding:14px}
   .stat b{font-size:21px}
 }
+
+.admin-level-control{display:grid;gap:7px;color:#b8ae97;font-size:10px;letter-spacing:.1em;text-transform:uppercase}.admin-level-control select{min-width:190px;padding:11px;background:#080809;border:1px solid #65552f;color:#f4f0e7}.admin-drawer-actions{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
