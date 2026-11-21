@@ -132,7 +132,7 @@ app.get("/api/admin/dashboard",auth(["ADMIN"]),(req,res)=>{
   FROM branches b ORDER BY todayEntries DESC,b.id DESC
  `).all();
  const members=db.prepare(`
-  SELECT u.id,u.full_name,u.designation,u.serial_id,u.watermark_id,u.coin_balance,u.status,u.created_at,
+  SELECT u.id,u.full_name,u.designation,u.serial_id,u.watermark_id,u.coin_balance,u.status,u.card_level,u.referred_by_user_id,u.created_at,
    (SELECT COUNT(*) FROM access_logs a WHERE a.member_id=u.id) visits
   FROM users u WHERE u.role='MEMBER' ORDER BY u.created_at DESC LIMIT 30
  `).all();
@@ -164,6 +164,15 @@ app.post("/api/admin/members/:id/status",auth(["ADMIN"]),(req,res)=>{
  audit(req.user.sub,p.data.status==="SUSPENDED"?"MEMBER_SUSPENDED":"MEMBER_REACTIVATED","USER",u.id,{reason:p.data.reason});
  res.json({ok:true,status:p.data.status});
 });
+app.post("/api/admin/members/:id/card-level",auth(["ADMIN"]),(req,res)=>{
+ const p=z.object({level:z.number().int().min(1).max(10),reason:z.string().min(3).max(300)}).safeParse(req.body);
+ if(!p.success)return res.status(400).json({error:"A valid VIP level and reason are required"});
+ const member=db.prepare("SELECT id,full_name,card_level FROM users WHERE id=? AND role='MEMBER'").get(req.params.id);
+ if(!member)return res.status(404).json({error:"Member not found"});
+ db.prepare("UPDATE users SET card_level=? WHERE id=?").run(p.data.level,member.id);
+ audit(req.user.sub,"MEMBERSHIP_LEVEL_ISSUED","USER",member.id,{from:member.card_level,to:p.data.level,reason:p.data.reason});
+ res.json({ok:true,cardLevel:p.data.level,memberName:member.full_name});
+});
 app.post("/api/admin/members/:id/coin-adjustment",auth(["ADMIN"]),(req,res)=>res.status(410).json({error:"Manual coin balance adjustment is disabled. No internal balance represents stored value."}));
 app.post("/api/admin/branches/:id/status",auth(["ADMIN"]),(req,res)=>{
  const p=z.object({active:z.boolean(),reason:z.string().min(3).max(300)}).safeParse(req.body);
@@ -193,7 +202,7 @@ app.post("/api/branch/exit",auth(["BRANCH_MANAGER"]),(req,res)=>{
 app.post("/api/branch/pos",auth(["BRANCH_MANAGER"]),(req,res)=>res.status(410).json({error:"Legacy coin POS is disabled. Merchant checkout requires an authorised issuer."}));
 app.post("/api/branch/cash-topup",auth(["BRANCH_MANAGER"]),(req,res)=>res.status(410).json({error:"Cash-to-coin top-up is disabled. No cash desk coin issuance is permitted."}));
 app.get("/api/member/wallet",auth(["MEMBER"]),(req,res)=>res.status(410).json({error:"Legacy internal coin balances are not a payment wallet. Issuer integration is pending."}));
-app.get("/api/member/card",auth(["MEMBER"]),(req,res)=>{const u=db.prepare("SELECT * FROM users WHERE id=?").get(req.user.sub);res.json({memberName:u.full_name,designation:u.designation,serialId:u.serial_id,watermarkId:u.watermark_id,cardText:"INVITE ONLY · PRIVATE VIP MEMBERSHIP"})});
+app.get("/api/member/card",auth(["MEMBER"]),(req,res)=>{const u=db.prepare("SELECT * FROM users WHERE id=?").get(req.user.sub);res.json({memberName:u.full_name,designation:u.designation,serialId:u.serial_id,watermarkId:u.watermark_id,cardLevel:u.card_level||1,cardStatus:u.status||"ACTIVE"})});
 const paymentIntentSchema=z.object({amount:z.number().int().positive().max(100000),method:z.enum(["UPI","CARD","NETBANKING","USDT"]),idempotencyKey:z.string().min(16).max(100)});
 const PAYMENT_HMAC=process.env.PAYMENT_HMAC_SECRET||"dev-only-change-me";
 function paymentSignature(body){return crypto.createHmac("sha256",PAYMENT_HMAC).update(body).digest("hex")}
