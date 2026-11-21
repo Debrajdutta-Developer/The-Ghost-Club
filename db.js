@@ -60,11 +60,20 @@ CREATE TABLE IF NOT EXISTS payment_events(
  created_at TEXT NOT NULL DEFAULT(datetime('now')),
  FOREIGN KEY(intent_id) REFERENCES payment_intents(id)
 );
+CREATE TABLE IF NOT EXISTS sessions(
+ id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT NOT NULL UNIQUE, user_id INTEGER NOT NULL,
+ expires_at TEXT NOT NULL, revoked_at TEXT, created_at TEXT NOT NULL DEFAULT(datetime('now')),
+ last_seen_at TEXT NOT NULL DEFAULT(datetime('now')),
+ FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_sessions_user_active ON sessions(user_id,revoked_at,expires_at);
+
 CREATE TABLE IF NOT EXISTS audit_logs(
  id INTEGER PRIMARY KEY AUTOINCREMENT, actor_user_id INTEGER, action TEXT NOT NULL,
  entity_type TEXT NOT NULL, entity_id INTEGER, metadata_json TEXT,
  created_at TEXT NOT NULL DEFAULT(datetime('now')), FOREIGN KEY(actor_user_id) REFERENCES users(id)
 );
+CREATE INDEX IF NOT EXISTS idx_sessions_expiry ON sessions(expires_at);
 CREATE INDEX IF NOT EXISTS idx_wallet_member_created ON wallet_transactions(member_id,created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_access_branch_entry ON access_logs(branch_id,entry_at DESC);\nCREATE TABLE IF NOT EXISTS asset_preferences(\n id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL UNIQUE, card_template_url TEXT, club_logo_url TEXT, official_stamp_url TEXT,\n FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE\n);
 `);
