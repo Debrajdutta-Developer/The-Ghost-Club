@@ -185,8 +185,20 @@ app.post("/api/admin/branches/:id/status",auth(["ADMIN"]),(req,res)=>{
 });
 app.post("/api/admin/branches",auth(["ADMIN"]),(req,res)=>{
  const p=branch.safeParse(req.body);if(!p.success)return res.status(400).json({error:"Invalid branch details"});
- const parent=p.data.parentBranchId?db.prepare("SELECT id,hierarchy_level FROM branches WHERE id=? AND active=1").get(p.data.parentBranchId):null;if(p.data.parentBranchId&&!parent)return res.status(404).json({error:"Parent branch not found"});const level=parent?parent.hierarchy_level-1:9;if(level<1)return res.status(400).json({error:"Maximum branch depth reached"});const id=transaction(()=>{const r=db.prepare("INSERT INTO branches(club_name,secret_location,manager_name,manager_contact,credential_hash,parent_branch_id,hierarchy_level) VALUES(?,?,?,?,?,?,?)").run(p.data.clubName,p.data.secretLocation,p.data.managerName,p.data.managerContact,hashPassword(p.data.password),parent?.id??null,level);const email="branch-"+r.lastInsertRowid+"@ghostclub.local";db.prepare("INSERT INTO users(role,email,password_hash,full_name,designation,branch_id) VALUES('BRANCH_MANAGER',?,?,?,'Branch Manager',?)").run(email,hashPassword(p.data.password),p.data.managerName,r.lastInsertRowid);audit(req.user.sub,"BRANCH_CREATED","BRANCH",r.lastInsertRowid,{parentBranchId:parent?.id??null,hierarchyLevel:level});return r.lastInsertRowid});res.status(201).json({branchId:id,hierarchyLevel:level,managerLogin:"branch-"+id+"@ghostclub.local",note:"Use manager contact + password at branch login."})
- catch(e){res.status(409).json({error:String(e.message).includes("UNIQUE")?"Club name or manager contact already exists":"Branch creation failed"})}
+ try{
+  const parent=p.data.parentBranchId?db.prepare("SELECT id,hierarchy_level FROM branches WHERE id=? AND active=1").get(p.data.parentBranchId):null;
+  if(p.data.parentBranchId&&!parent)return res.status(404).json({error:"Parent branch not found"});
+  const level=parent?parent.hierarchy_level-1:9;
+  if(level<1)return res.status(400).json({error:"Maximum branch depth reached"});
+  const id=transaction(()=>{
+   const r=db.prepare("INSERT INTO branches(club_name,secret_location,manager_name,manager_contact,credential_hash,parent_branch_id,hierarchy_level) VALUES(?,?,?,?,?,?,?)").run(p.data.clubName,p.data.secretLocation,p.data.managerName,p.data.managerContact,hashPassword(p.data.password),parent?parent.id:null,level);
+   const email="branch-"+r.lastInsertRowid+"@ghostclub.local";
+   db.prepare("INSERT INTO users(role,email,password_hash,full_name,designation,branch_id) VALUES('BRANCH_MANAGER',?,?,?,'Branch Manager',?)").run(email,hashPassword(p.data.password),p.data.managerName,r.lastInsertRowid);
+   audit(req.user.sub,"BRANCH_CREATED","BRANCH",r.lastInsertRowid,{parentBranchId:parent?parent.id:null,hierarchyLevel:level});
+   return r.lastInsertRowid;
+  });
+  res.status(201).json({branchId:id,hierarchyLevel:level,managerLogin:"branch-"+id+"@ghostclub.local",note:"Use manager contact + password at branch login."});
+ }catch(e){res.status(409).json({error:String(e.message).includes("UNIQUE")?"Club name or manager contact already exists":"Branch creation failed"})}
 });
 
 app.get("/api/branch/dashboard",auth(["BRANCH_MANAGER"]),(req,res)=>{const b=db.prepare("SELECT id,club_name,parent_branch_id,hierarchy_level,active FROM branches WHERE id=?").get(req.user.branchId);if(!b)return res.status(404).json({error:"Branch not found"});const children=db.prepare("SELECT id,club_name,hierarchy_level,active FROM branches WHERE parent_branch_id=? ORDER BY club_name").all(b.id);const counts=db.prepare("SELECT COUNT(*) members FROM users WHERE role='MEMBER' AND branch_id=?").get(b.id);const activity=db.prepare("SELECT COUNT(*) entries FROM access_logs WHERE branch_id=? AND date(entry_at)=date('now')").get(b.id);res.json({branch:b,children,counts,activity})});
