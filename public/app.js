@@ -209,10 +209,12 @@ if(token){
    openAuth("member");
    const status=document.getElementById("status");if(status)status.textContent="Your session could not be verified. Please sign in again.";
   }else{
-   let root=document.getElementById("dashboard-root");
-   if(!root){root=document.createElement("div");root.id="dashboard-root";document.body.appendChild(root)}
-   $("#app").style.display="none";root.style.display="block";
-   root.innerHTML=shell("Portal unavailable",'<div class="panel"><h3>Could not load your dashboard</h3><p class="muted">'+escapeHtml(error.message||"Please retry in a moment.")+'</p><button class="gold-btn" data-action="retryDashboard">Retry</button></div>');
+   // Keep the public site visible if automatic session restoration fails.
+   // This leaves Member Access available so the user can sign in again.
+   $("#app").style.display="";
+   const root=document.getElementById("dashboard-root");
+   if(root)root.style.display="none";
+   console.error("Automatic session restore failed; public access remains available:",error);
   }
  });
 }
