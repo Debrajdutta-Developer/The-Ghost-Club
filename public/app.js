@@ -237,7 +237,8 @@ document.addEventListener("click", (event) => {
   case "closeMemberDrawer": closeMemberDrawer(); break;
   case "copyMemberId": { const value=el.dataset.copy||""; if(value) navigator.clipboard?.writeText(value); break; }
   case "memberStatus": memberStatus(el.dataset.memberId,el.dataset.status).catch(err=>alert(err.message)); break;
-  case "coinAdjust": coinAdjust(el.dataset.memberId).catch(err=>alert(err.message)); break;\n  case "branchStatus": branchStatus(el.dataset.branchId,el.dataset.active==="true").catch(err=>alert(err.message)); break;
+  case "coinAdjust": coinAdjust(el.dataset.memberId).catch(err=>alert(err.message)); break;
+  case "branchStatus": branchStatus(el.dataset.branchId,el.dataset.active==="true").catch(err=>alert(err.message)); break;
   case "adminQuickInvite": document.getElementById("invName")?.focus(); document.getElementById("admin-tab-overview")?.scrollIntoView({behavior:"smooth",block:"start"}); break;
  }
 });
