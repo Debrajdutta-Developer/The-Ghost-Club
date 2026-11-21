@@ -83,6 +83,7 @@ try { db.exec("ALTER TABLE users ADD COLUMN referred_by_user_id INTEGER REFERENC
 try { db.exec("ALTER TABLE branches ADD COLUMN parent_branch_id INTEGER REFERENCES branches(id)"); } catch (_) {}
 try { db.exec("ALTER TABLE branches ADD COLUMN hierarchy_level INTEGER NOT NULL DEFAULT 9 CHECK(hierarchy_level BETWEEN 1 AND 9)"); } catch (_) {}
 try { db.exec("ALTER TABLE invites ADD COLUMN referrer_user_id INTEGER REFERENCES users(id)"); } catch (_) {}
+try { db.exec("ALTER TABLE invites ADD COLUMN card_level INTEGER NOT NULL DEFAULT 1 CHECK(card_level BETWEEN 1 AND 10)"); } catch (_) {}
 
 export function transaction(fn){return db.transaction(fn)();}
 export function audit(actor,action,type,id,meta={}){db.prepare("INSERT INTO audit_logs(actor_user_id,action,entity_type,entity_id,metadata_json) VALUES(?,?,?,?,?)").run(actor??null,action,type,id??null,JSON.stringify(meta));}
