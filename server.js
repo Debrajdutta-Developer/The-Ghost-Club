@@ -49,7 +49,7 @@ const upload=multer({dest:uploadDir,limits:{fileSize:5*1024*1024},fileFilter:(_,
 const login=z.object({email:z.string().email(),password:z.string().min(8).max(128)});
 const invite=z.object({fullName:z.string().min(2).max(100),designation:z.string().min(2).max(100),contact:z.string().min(3).max(120)});
 const memberReg=z.object({inviteCode:z.string().min(8),email:z.string().email(),password:z.string().min(8).max(128),phone:z.string().min(5).max(30)});
-const branch=z.object({clubName:z.string().min(2).max(100),secretLocation:z.string().min(2).max(180),managerName:z.string().min(2).max(100),managerContact:z.string().min(5).max(30),password:z.string().min(8).max(128)});
+const branch=z.object({clubName:z.string().min(2).max(100),secretLocation:z.string().min(2).max(180),managerName:z.string().min(2).max(100),managerContact:z.string().min(5).max(30),password:z.string().min(8).max(128),parentBranchId:z.number().int().positive().nullable().optional()});
 const wm=z.object({watermarkId:z.string().min(8).max(40)});
 const charge=z.object({watermarkId:z.string(),amount:z.number().int().positive().max(100000),note:z.string().max(200).optional()});
 
@@ -125,7 +125,7 @@ app.get("/api/admin/dashboard",auth(["ADMIN"]),(req,res)=>{
   GROUP BY date(created_at) ORDER BY day
  `).all();
  const branches=db.prepare(`
-  SELECT b.id,b.club_name,b.manager_name,b.active,
+  SELECT b.id,b.club_name,b.manager_name,b.active,b.parent_branch_id,b.hierarchy_level,
    (SELECT COUNT(*) FROM users u WHERE u.branch_id=b.id AND u.role='BRANCH_MANAGER') managers,
    (SELECT COUNT(*) FROM access_logs a WHERE a.branch_id=b.id AND date(a.entry_at)=date('now')) todayEntries,
    (SELECT COUNT(*) FROM access_logs a WHERE a.branch_id=b.id AND a.exit_at IS NULL) inside
@@ -185,10 +185,11 @@ app.post("/api/admin/branches/:id/status",auth(["ADMIN"]),(req,res)=>{
 });
 app.post("/api/admin/branches",auth(["ADMIN"]),(req,res)=>{
  const p=branch.safeParse(req.body);if(!p.success)return res.status(400).json({error:"Invalid branch details"});
- try{const id=transaction(()=>{const r=db.prepare("INSERT INTO branches(club_name,secret_location,manager_name,manager_contact,credential_hash) VALUES(?,?,?,?,?)").run(p.data.clubName,p.data.secretLocation,p.data.managerName,p.data.managerContact,hashPassword(p.data.password));const email="branch-"+r.lastInsertRowid+"@ghostclub.local";db.prepare("INSERT INTO users(role,email,password_hash,full_name,designation,branch_id) VALUES('BRANCH_MANAGER',?,?,?,'Branch Manager',?)").run(email,hashPassword(p.data.password),p.data.managerName,r.lastInsertRowid);audit(req.user.sub,"BRANCH_CREATED","BRANCH",r.lastInsertRowid);return r.lastInsertRowid});res.status(201).json({branchId:id,managerLogin:"branch-"+id+"@ghostclub.local",note:"Use manager contact + password at branch login."})}
+ const parent=p.data.parentBranchId?db.prepare("SELECT id,hierarchy_level FROM branches WHERE id=? AND active=1").get(p.data.parentBranchId):null;if(p.data.parentBranchId&&!parent)return res.status(404).json({error:"Parent branch not found"});const level=parent?parent.hierarchy_level-1:9;if(level<1)return res.status(400).json({error:"Maximum branch depth reached"});const id=transaction(()=>{const r=db.prepare("INSERT INTO branches(club_name,secret_location,manager_name,manager_contact,credential_hash,parent_branch_id,hierarchy_level) VALUES(?,?,?,?,?,?,?)").run(p.data.clubName,p.data.secretLocation,p.data.managerName,p.data.managerContact,hashPassword(p.data.password),parent?.id??null,level);const email="branch-"+r.lastInsertRowid+"@ghostclub.local";db.prepare("INSERT INTO users(role,email,password_hash,full_name,designation,branch_id) VALUES('BRANCH_MANAGER',?,?,?,'Branch Manager',?)").run(email,hashPassword(p.data.password),p.data.managerName,r.lastInsertRowid);audit(req.user.sub,"BRANCH_CREATED","BRANCH",r.lastInsertRowid,{parentBranchId:parent?.id??null,hierarchyLevel:level});return r.lastInsertRowid});res.status(201).json({branchId:id,hierarchyLevel:level,managerLogin:"branch-"+id+"@ghostclub.local",note:"Use manager contact + password at branch login."})
  catch(e){res.status(409).json({error:String(e.message).includes("UNIQUE")?"Club name or manager contact already exists":"Branch creation failed"})}
 });
 
+app.get("/api/branch/dashboard",auth(["BRANCH_MANAGER"]),(req,res)=>{const b=db.prepare("SELECT id,club_name,parent_branch_id,hierarchy_level,active FROM branches WHERE id=?").get(req.user.branchId);if(!b)return res.status(404).json({error:"Branch not found"});const children=db.prepare("SELECT id,club_name,hierarchy_level,active FROM branches WHERE parent_branch_id=? ORDER BY club_name").all(b.id);const counts=db.prepare("SELECT COUNT(*) members FROM users WHERE role='MEMBER' AND branch_id=?").get(b.id);const activity=db.prepare("SELECT COUNT(*) entries FROM access_logs WHERE branch_id=? AND date(entry_at)=date('now')").get(b.id);res.json({branch:b,children,counts,activity})});
 app.post("/api/branch/entry",auth(["BRANCH_MANAGER"]),(req,res)=>{
  const p=wm.safeParse(req.body);if(!p.success)return res.status(400).json({error:"Watermark ID required"});
  try{const out=transaction(()=>{const m=db.prepare("SELECT * FROM users WHERE role='MEMBER' AND status='ACTIVE' AND watermark_id=?").get(p.data.watermarkId);if(!m)throw Error("INVALID");if(db.prepare("SELECT id FROM access_logs WHERE member_id=? AND exit_at IS NULL").get(m.id))throw Error("INSIDE");const ref=randomCode("ACCESS");const row=db.prepare("INSERT INTO access_logs(member_id,branch_id,entry_reference) VALUES(?,?,?)").run(m.id,req.user.branchId,ref);audit(req.user.sub,"MEMBER_ENTRY","ACCESS_LOG",row.lastInsertRowid,{memberId:m.id,fee:0});return{member:safeUser(db.prepare("SELECT * FROM users WHERE id=?").get(m.id)),accessId:row.lastInsertRowid,fee:0}});res.json(out)}
