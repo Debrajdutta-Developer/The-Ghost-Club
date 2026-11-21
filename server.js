@@ -9,7 +9,7 @@ import crypto from "node:crypto";
 import dotenv from "dotenv";
 import { z } from "zod";
 import { db, transaction, audit } from "./db.js";
-import { auth, hashPassword, signToken, verifyPassword } from "./auth.js";
+import { auth, hashPassword, signToken, verifyPassword, revokeSession } from "./auth.js";
 import { hashValue, nowIso, randomCode, safeUser } from "./utils.js";
 dotenv.config();
 
@@ -27,9 +27,22 @@ app.use(helmet({
 }));
 app.set("trust proxy", 1);
 app.disable("x-powered-by");
-app.use(cors({ origin: process.env.CORS_ORIGIN || true, credentials: false }));
+const allowedOrigins=(process.env.CORS_ORIGIN||"").split(",").map(v=>v.trim()).filter(Boolean);
+app.use(cors({
+ origin:(origin,cb)=>{
+  if(!origin||allowedOrigins.length===0&&process.env.NODE_ENV!=="production")return cb(null,true);
+  if(allowedOrigins.includes(origin))return cb(null,true);
+  return cb(new Error("CORS origin denied"));
+ },
+ credentials:false
+}));
 app.use(express.json({limit:"1mb"}));
 app.use(rateLimit({windowMs:15*60*1000,limit:300,standardHeaders:true,legacyHeaders:false}));
+const authLimiter=rateLimit({windowMs:15*60*1000,limit:8,standardHeaders:true,legacyHeaders:false,message:{error:"Too many authentication attempts. Try again later."}});
+app.use("/api/auth/admin-login",authLimiter);
+app.use("/api/auth/member-login",authLimiter);
+app.use("/api/auth/branch-login",authLimiter);
+app.use("/api/auth/member-register",authLimiter);
 app.use(express.static(publicDir));
 
 const upload=multer({dest:uploadDir,limits:{fileSize:5*1024*1024},fileFilter:(_,f,cb)=>cb(null,/^image\/(png|jpeg|webp)$/.test(f.mimetype))});
@@ -69,6 +82,9 @@ app.post("/api/auth/member-register",(req,res)=>{
  const serial="GHOST-"+crypto.randomBytes(4).toString("hex").toUpperCase();let u;
  transaction(()=>{const r=db.prepare("INSERT INTO users(role,email,phone,password_hash,full_name,designation,serial_id,watermark_id,watermark_hash) VALUES('MEMBER',?,?,?,?,?,?,?,?)").run(p.data.email.toLowerCase(),p.data.phone,hashPassword(p.data.password),inv.full_name,inv.designation,serial,inv.watermark_id,hashValue(inv.watermark_id));db.prepare("UPDATE invites SET redeemed_at=datetime('now') WHERE id=?").run(inv.id);u=db.prepare("SELECT * FROM users WHERE id=?").get(r.lastInsertRowid);audit(null,"INVITE_REDEEMED","INVITE",inv.id,{memberId:u.id})});
  res.status(201).json({token:signToken(u),user:safeUser(u)});
+});
+app.post("/api/auth/logout",auth(["ADMIN","BRANCH_MANAGER","MEMBER"]),(req,res)=>{
+ revokeSession(req.user.sid);audit(req.user.sub,"LOGOUT","SESSION",null,{sessionId:req.user.sid});res.json({ok:true});
 });
 app.get("/api/me",auth(["ADMIN","BRANCH_MANAGER","MEMBER"]),(req,res)=>{const u=db.prepare("SELECT * FROM users WHERE id=?").get(req.user.sub);u?res.json({user:safeUser(u)}):res.status(404).json({error:"User not found"})});
 
