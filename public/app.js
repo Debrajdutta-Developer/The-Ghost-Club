@@ -185,7 +185,7 @@ async function renderMember(root){
   <span class="status-pill pending">PAYMENTS NOT ENABLED</span>
  </div>`);
 }
-function renderBranch(root){root.innerHTML=shell("Branch Operations",`
+async function renderBranch(root){let overview=null;try{overview=await api("/api/branch/dashboard")}catch(error){console.error("Branch dashboard data unavailable",error)}root.innerHTML=shell("Branch Operations",`<div class="stats"><div class="stat"><span>Branch level</span><b>${overview?overview.branch.hierarchy_level:"—"}</b><small>${overview?escapeHtml(overview.branch.club_name):"Branch"}</small></div><div class="stat"><span>Members</span><b>${overview?adminNum(overview.counts.members):"—"}</b><small>Assigned members</small></div><div class="stat"><span>Today entries</span><b>${overview?adminNum(overview.activity.entries):"—"}</b><small>Verified access</small></div><div class="stat"><span>Child branches</span><b>${overview?adminNum(overview.children.length):"—"}</b><small>Direct branches</small></div></div><div class="panel"><p class="eyebrow">BRANCH NETWORK</p><h3>Direct child branches</h3>${overview&&overview.children.length?overview.children.map(x=>"<div class=\"pulse-row\"><span>"+escapeHtml(x.club_name)+"</span><strong>LEVEL "+x.hierarchy_level+"</strong></div>").join(""):"<p class=\"muted\">No child branches registered.</p>"}</div>`+
  <div class="panel-grid">
   <div class="panel"><h3>Entry / Exit Scanner</h3><p class="muted">Membership access verification does not deduct coins.</p>
    <form class="form" data-submit="scanEntry"><input id="wm" placeholder="GHOST-WM-XXXX-XX" required><button class="gold-btn">Verify membership & enter</button></form>
