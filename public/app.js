@@ -81,16 +81,27 @@ function adminTableRows(items,kind){
  return items.map(x=>`<tr><td>${escapeHtml(x.member_name)}</td><td>${escapeHtml(x.club_name)}</td><td>${adminDate(x.entry_at)}</td><td>${adminDate(x.exit_at)}</td><td><span class="status-pill ${x.status==="INSIDE"?"inside":"exited"}">${x.status}</span></td></tr>`).join("");
 }
 async function renderAdmin(root){
- const d=await api("/api/admin/dashboard");
- adminState={members:d.members||[],branches:d.branches||[],payments:d.payments||[],audit:d.audit||[],access:d.access||[]};
+ const payload=await api("/api/admin/dashboard");
+ if(!payload||typeof payload!=="object"||Array.isArray(payload))throw new Error("Admin dashboard returned an invalid response. Check the backend deployment.");
+ const d={
+  ...payload,
+  stats:payload.stats&&typeof payload.stats==="object"?payload.stats:{},
+  daily:Array.isArray(payload.daily)?payload.daily:[],
+  members:Array.isArray(payload.members)?payload.members:[],
+  branches:Array.isArray(payload.branches)?payload.branches:[],
+  payments:Array.isArray(payload.payments)?payload.payments:[],
+  audit:Array.isArray(payload.audit)?payload.audit:[],
+  access:Array.isArray(payload.access)?payload.access:[]
+ };
+ adminState={members:d.members,branches:d.branches,payments:d.payments,audit:d.audit,access:d.access};
  root.innerHTML=shell("Super Admin",`
  <div class="admin-toolbar"><div><p class="muted">Command Center · live operational overview</p></div><div class="admin-toolbar-actions"><button class="ghost-btn" data-action="refreshAdmin">↻ Refresh</button><button class="ghost-btn" data-action="exportAdmin">⇩ Export CSV</button><button class="gold-btn" data-action="adminQuickInvite">+ Invite member</button></div></div>
  <div class="stats admin-stats">
-  <div class="stat"><span>Members</span><b>${adminNum(d.stats.members)}</b><small>${adminNum(d.stats.pendingInvites)} pending invites</small></div>
-  <div class="stat"><span>Active Clubs</span><b>${adminNum(d.stats.branches)}</b><small>Live branch network</small></div>
-  <div class="stat"><span>Inside Now</span><b>${adminNum(d.stats.inside)}</b><small>Currently checked in</small></div>
-  <div class="stat"><span>Legacy units · no cash value</span><b>${adminNum(d.stats.coins)}</b><small>Member wallet balances</small></div>
-  <div class="stat"><span>Payment Volume</span><b>${adminNum(d.stats.paymentVolume)}</b><small>${adminNum(d.stats.paymentPending)} pending</small></div>
+  <div class="stat"><span>Members</span><b>${adminNum(d.stats.members??0)}</b><small>${adminNum(d.stats.pendingInvites??0)} pending invites</small></div>
+  <div class="stat"><span>Active Clubs</span><b>${adminNum(d.stats.branches??0)}</b><small>Live branch network</small></div>
+  <div class="stat"><span>Inside Now</span><b>${adminNum(d.stats.inside??0)}</b><small>Currently checked in</small></div>
+  <div class="stat"><span>Legacy units · no cash value</span><b>${adminNum(d.stats.coins??0)}</b><small>Member wallet balances</small></div>
+  <div class="stat"><span>Payment Volume</span><b>${adminNum(d.stats.paymentVolume??0)}</b><small>${adminNum(d.stats.paymentPending??0)} pending</small></div>
  </div>
  <div class="admin-layout">
   <section class="panel admin-main">
