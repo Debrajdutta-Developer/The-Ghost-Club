@@ -23,7 +23,7 @@ function setSession(d){token=d.token;role=d.user.role;currentUser=d.user;localSt
 function showRegister(){openModal(`<div class="form"><p class="eyebrow">INVITE REDEMPTION</p><h2>Become a Member</h2><p>Only an active, single-use invitation can create a membership.</p><form data-submit="registerMember"><label>Invite code</label><input id="invite" required><label>Email</label><input id="regEmail" type="email" required><label>Phone</label><input id="phone" required><label>Password</label><input id="regPass" type="password" minlength="8" required><button class="gold-btn">Redeem invitation</button></form><div id="status"></div></div>`)}
 async function registerMember(e){e.preventDefault();try{const d=await api("/api/auth/member-register",{method:"POST",body:JSON.stringify({inviteCode:$("#invite").value,email:$("#regEmail").value,phone:$("#phone").value,password:$("#regPass").value})});setSession(d);closeModal();await renderDashboard()}catch(err){const status=$("#status");if(status)status.textContent=err.message;else alert("Registration succeeded, but the portal could not load: "+err.message)}}
 function ensureAdminButton(){
- if(!currentUser||role!=="ADMIN"||String(currentUser.email||"").toLowerCase()!=="debrajdutta200de@gmail.com")return;
+ if(!currentUser||role!=="ADMIN")return;
  for(const host of [document.querySelector(".desktop-nav"),document.querySelector(".mobile-actions")]){
   if(!host||host.querySelector('[data-action="adminPanel"]'))continue;
   const button=document.createElement("button");button.type="button";button.className="gold-btn";button.dataset.action="adminPanel";button.textContent="Admin Panel";host.appendChild(button);
@@ -52,7 +52,7 @@ async function openAdminPanel(){
  if(!token)return openAuth("member");
  const verified=await api("/api/me");
  currentUser=verified.user;role=currentUser.role;
- if(role!=="ADMIN"||String(currentUser.email||"").toLowerCase()!=="debrajdutta200de@gmail.com")throw Error("Admin access is restricted.");
+ if(role!=="ADMIN")throw Error("Admin access is restricted.");
  let root=document.getElementById("dashboard-root");
  if(!root){root=document.createElement("div");root.id="dashboard-root";document.body.appendChild(root)}
  $("#app").style.display="none";root.style.display="block";
@@ -61,7 +61,11 @@ async function openAdminPanel(){
 function closeAdminPanel(){const root=document.getElementById("dashboard-root");if(root)root.style.display="none";$("#app").style.display=""}
 function shell(title,content){return `<div class="dashboard"><div class="dash-head"><div><p class="eyebrow">THE GHOST CLUB · PRIVATE PORTAL</p><h2 style="font-family:Cinzel;margin:4px 0">${escapeHtml(title)}</h2></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="ghost-btn" data-action="closeAdminPanel">Back to website</button><button class="ghost-btn" data-action="logout">Sign out</button></div></div>${content}</div>`}
 function escapeHtml(value){return String(value??"").replace(/[&<>"']/g,ch=>ch==="&"?"&amp;":ch==="<"?"&lt;":ch===">"?"&gt;":ch.charCodeAt(0)===34?"&quot;":"&#39;")}
-function logout(){localStorage.removeItem("ghost_token");localStorage.removeItem("ghost_role");token=null;role=null;currentUser=null;location.reload()}
+async function logout(){
+ try{if(token)await api("/api/auth/logout",{method:"POST"});}
+ catch(_){}
+ localStorage.removeItem("ghost_token");localStorage.removeItem("ghost_role");token=null;role=null;currentUser=null;location.reload();
+}
 function adminNum(n){return Number(n||0).toLocaleString("en-IN")}
 function adminDate(v){if(!v)return "—";const d=new Date(v.replace(" ","T")+"Z");return Number.isNaN(d.getTime())?v:d.toLocaleString("en-IN",{day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit"})}
 function adminChart(daily){
@@ -85,12 +89,12 @@ async function renderAdmin(root){
   <div class="stat"><span>Members</span><b>${adminNum(d.stats.members)}</b><small>${adminNum(d.stats.pendingInvites)} pending invites</small></div>
   <div class="stat"><span>Active Clubs</span><b>${adminNum(d.stats.branches)}</b><small>Live branch network</small></div>
   <div class="stat"><span>Inside Now</span><b>${adminNum(d.stats.inside)}</b><small>Currently checked in</small></div>
-  <div class="stat"><span>Coin Supply</span><b>${adminNum(d.stats.coins)}</b><small>Member wallet balances</small></div>
+  <div class="stat"><span>Legacy units · no cash value</span><b>${adminNum(d.stats.coins)}</b><small>Member wallet balances</small></div>
   <div class="stat"><span>Payment Volume</span><b>${adminNum(d.stats.paymentVolume)}</b><small>${adminNum(d.stats.paymentPending)} pending</small></div>
  </div>
  <div class="admin-layout">
   <section class="panel admin-main">
-   <div class="section-title-row"><div><p class="eyebrow">TREASURY ACTIVITY</p><h3>14-day wallet flow</h3></div><div class="chart-legend"><span><i></i>Credits</span><span><b></b>Debits</span></div></div>
+   <div class="section-title-row"><div><p class="eyebrow">TREASURY ACTIVITY</p><h3>14-day legacy ledger · non-cash</h3></div><div class="chart-legend"><span><i></i>Credits</span><span><b></b>Debits</span></div></div>
    <div class="admin-chart">${adminChart(d.daily)}</div>
   </section>
   <aside class="panel admin-side"><p class="eyebrow">SYSTEM PULSE</p><div class="pulse-row"><span>Member activity</span><strong>${adminNum(d.stats.members)}</strong></div><div class="pulse-row"><span>Open visits</span><strong>${adminNum(d.stats.inside)}</strong></div><div class="pulse-row"><span>Pending payments</span><strong>${adminNum(d.stats.paymentPending)}</strong></div><div class="pulse-row"><span>Pending invites</span><strong>${adminNum(d.stats.pendingInvites)}</strong></div><div class="admin-status"><span class="live-dot"></span> Operational</div><div class="admin-alerts"><div><span>Attention</span><strong>${adminNum(d.stats.pendingInvites)} invites awaiting redemption</strong></div><div><span>Payments</span><strong>${adminNum(d.stats.paymentPending)} payment intents pending</strong></div></div></aside>
@@ -104,7 +108,7 @@ async function renderAdmin(root){
    <div class="panel"><p class="eyebrow">CLUB PERFORMANCE</p><h3>Today's activity</h3><div class="branch-list">${d.branches.slice(0,6).map(x=>`<div class="branch-row"><div><strong>${escapeHtml(x.club_name)}</strong><small>${escapeHtml(x.manager_name||"Manager")}</small></div><div><b>${adminNum(x.todayEntries)}</b><small>entries</small></div><div><b>${adminNum(x.inside)}</b><small>inside</small></div></div>`).join("")||'<p class="muted">No clubs yet.</p>'}</div></div>
   </div>
  </div>
- <div id="admin-tab-members" class="admin-tab-panel"><div class="panel"><div class="section-title-row"><div><p class="eyebrow">MEMBER DIRECTORY</p><h3>Members</h3><p class="muted admin-hint">Tap a member row to inspect their profile.</p></div><input class="admin-search" id="adminMemberSearch" placeholder="Search name, serial or watermark"></div><div class="table-wrap"><table class="data-table"><thead><tr><th>Member</th><th>Serial</th><th>Watermark</th><th>Coins</th><th>Visits</th><th>Joined</th></tr></thead><tbody id="adminMembersBody">${adminTableRows(d.members,"members")}</tbody></table></div></div></div>
+ <div id="admin-tab-members" class="admin-tab-panel"><div class="panel"><div class="section-title-row"><div><p class="eyebrow">MEMBER DIRECTORY</p><h3>Members</h3><p class="muted admin-hint">Tap a member row to inspect their profile.</p></div><input class="admin-search" id="adminMemberSearch" placeholder="Search name, serial or watermark"></div><div class="table-wrap"><table class="data-table"><thead><tr><th>Member</th><th>Serial</th><th>Watermark</th><th>Legacy units · non-cash</th><th>Visits</th><th>Joined</th></tr></thead><tbody id="adminMembersBody">${adminTableRows(d.members,"members")}</tbody></table></div></div></div>
  <div id="admin-tab-branches" class="admin-tab-panel"><div class="panel"><div class="section-title-row"><div><p class="eyebrow">CLUB NETWORK</p><h3>Clubs & operations</h3></div><button class="gold-btn" data-admin-tab="create">+ Register club</button></div><div class="table-wrap"><table class="data-table"><thead><tr><th>Club</th><th>Status</th><th>Today</th><th>Inside</th><th>Managers</th><th>Control</th></tr></thead><tbody>${adminTableRows(d.branches,"branches")}</tbody></table></div></div></div>
  <div id="admin-tab-payments" class="admin-tab-panel"><div class="panel"><div class="section-title-row"><div><p class="eyebrow">PAYMENT MONITOR</p><h3>Payment intents</h3></div><span class="status-pill pending">${adminNum(d.stats.paymentPending)} pending</span></div><div class="table-wrap"><table class="data-table"><thead><tr><th>Reference</th><th>Member</th><th>Method</th><th>Amount</th><th>Status</th><th>Created</th></tr></thead><tbody>${adminTableRows(d.payments,"payments")}</tbody></table></div></div></div>
  <div id="admin-tab-audit" class="admin-tab-panel"><div class="panel"><p class="eyebrow">SECURITY TRAIL</p><h3>Recent audit events</h3><div class="table-wrap"><table class="data-table"><thead><tr><th>Time</th><th>Action</th><th>Entity</th><th>Actor</th></tr></thead><tbody>${adminTableRows(d.audit,"audit")}</tbody></table></div></div></div>
@@ -121,7 +125,7 @@ function switchAdminTab(name){
 function openAdminMember(memberId){
  const m=adminState.members.find(x=>String(x.id)===String(memberId)); if(!m)return;
  const drawer=document.getElementById("admin-member-drawer"); if(!drawer)return;
- drawer.innerHTML=`<div class="admin-drawer-backdrop" data-action="closeMemberDrawer"></div><aside class="admin-drawer-panel"><button class="close" data-action="closeMemberDrawer">×</button><p class="eyebrow">MEMBER PROFILE</p><h3>${escapeHtml(m.full_name)}</h3><p class="muted">${escapeHtml(m.designation||"Member")}</p><div class="member-profile-grid"><div><span>Serial ID</span><strong>${escapeHtml(m.serial_id||"—")}</strong></div><div><span>Watermark</span><strong>${escapeHtml(m.watermark_id||"—")}</strong></div><div><span>Coin balance</span><strong>${adminNum(m.coin_balance)}</strong></div><div><span>Total visits</span><strong>${adminNum(m.visits)}</strong></div><div><span>Joined</span><strong>${adminDate(m.created_at)}</strong></div></div><div class="admin-drawer-actions"><button class="ghost-btn" data-action="copyMemberId" data-copy="${escapeHtml(m.serial_id||"")}">Copy member ID</button><button class="ghost-btn" data-action="memberStatus" data-member-id="${escapeHtml(m.id)}" data-status="${escapeHtml(m.status||"ACTIVE")}">${m.status==="SUSPENDED"?"Reactivate member":"Suspend member"}</button><button class="gold-btn" data-action="coinAdjust" data-member-id="${escapeHtml(m.id)}">Adjust coins</button></div></aside>`;
+ drawer.innerHTML=`<div class="admin-drawer-backdrop" data-action="closeMemberDrawer"></div><aside class="admin-drawer-panel"><button class="close" data-action="closeMemberDrawer">×</button><p class="eyebrow">MEMBER PROFILE</p><h3>${escapeHtml(m.full_name)}</h3><p class="muted">${escapeHtml(m.designation||"Member")}</p><div class="member-profile-grid"><div><span>Serial ID</span><strong>${escapeHtml(m.serial_id||"—")}</strong></div><div><span>Watermark</span><strong>${escapeHtml(m.watermark_id||"—")}</strong></div><div><span>Legacy units · non-cash</span><strong>${adminNum(m.coin_balance)}</strong></div><div><span>Total visits</span><strong>${adminNum(m.visits)}</strong></div><div><span>Joined</span><strong>${adminDate(m.created_at)}</strong></div></div><div class="admin-drawer-actions"><button class="ghost-btn" data-action="copyMemberId" data-copy="${escapeHtml(m.serial_id||"")}">Copy member ID</button><button class="ghost-btn" data-action="memberStatus" data-member-id="${escapeHtml(m.id)}" data-status="${escapeHtml(m.status||"ACTIVE")}">${m.status==="SUSPENDED"?"Reactivate member":"Suspend member"}</button></div></aside>`;
  drawer.classList.add("open"); drawer.setAttribute("aria-hidden","false");
 }
 async function branchStatus(id,active){
@@ -150,22 +154,48 @@ async function coinAdjust(id){
 }
 function closeMemberDrawer(){const d=document.getElementById("admin-member-drawer");if(d){d.classList.remove("open");d.setAttribute("aria-hidden","true")}}
 function exportAdminCsv(){
- const rows=adminState.members||[], header=["Full Name","Designation","Serial ID","Watermark ID","Coins","Visits","Joined"];
+ const rows=adminState.members||[], header=["Full Name","Designation","Serial ID","Watermark ID","Legacy units (non-cash)","Visits","Joined"];
  const csv=[header,...rows.map(x=>[x.full_name,x.designation,x.serial_id,x.watermark_id,x.coin_balance,x.visits,x.created_at])].map(r=>r.map(v=>`"${String(v??"").replace(/"/g,'""')}"`).join(",")).join("\n");
  const blob=new Blob([csv],{type:"text/csv;charset=utf-8"}),url=URL.createObjectURL(blob),a=document.createElement("a"); a.href=url;a.download="the-ghost-club-members.csv";document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);
 }
 async function createInvite(e){e.preventDefault();try{const d=await api("/api/admin/invites",{method:"POST",body:JSON.stringify({fullName:$("#invName").value,designation:$("#invDesig").value,contact:$("#invContact").value})});$("#inviteOut").innerHTML=`<div class="status">Code: <b>${d.inviteCode}</b><br>Watermark: <b>${d.watermarkId}</b><br>Expires: ${d.expiresAt}</div>`}catch(err){$("#inviteOut").textContent=err.message}}
 async function createBranch(e){e.preventDefault();try{const d=await api("/api/admin/branches",{method:"POST",body:JSON.stringify({clubName:$("#clubName").value,secretLocation:$("#location").value,managerName:$("#mgrName").value,managerContact:$("#mgrContact").value,password:$("#mgrPass").value})});$("#branchOut").innerHTML=`<div class="status">Branch ${d.branchId} created.<br>Manager login: ${d.managerLogin}</div>`}catch(err){$("#branchOut").textContent=err.message}}
-async function renderMember(root){const c=await api("/api/member/card"),w=await api("/api/member/wallet"),assets=await api("/api/member/assets");root.innerHTML=shell("Member Dashboard",`<div class="panel-grid"><div class="panel"><h3>Personal Details</h3><div class="member-details"><p><span>Full name</span><strong>${escapeHtml(currentUser.fullName||c.memberName||"Not provided")}</strong></p><p><span>Email address</span><strong>${escapeHtml(currentUser.email||"Not provided")}</strong></p><p><span>Contact</span><strong>${escapeHtml(currentUser.phone||"Not provided")}</strong></p><p><span>Designation</span><strong>${escapeHtml(currentUser.designation||"Member")}</strong></p><p><span>Membership role</span><strong>MEMBER</strong></p><p><span>Member since</span><strong>${escapeHtml(currentUser.createdAt?new Date(currentUser.createdAt).toLocaleDateString():"—")}</strong></p></div></div><div class="panel"><h3>Membership Identity</h3><p class="eyebrow">SERIAL ID</p><strong>${escapeHtml(c.serialId||"PENDING")}</strong><p class="eyebrow" style="margin-top:18px">UNIQUE WATERMARK</p><strong>${escapeHtml(c.watermarkId||"PENDING")}</strong><p class="eyebrow" style="margin-top:18px">MEMBERSHIP STATUS</p><strong style="color:var(--gold-light)">ACTIVE</strong></div></div>${digitalCardMarkup(c)}<div class="panel-grid"><div class="panel"><h3>Wallet</h3><p class="eyebrow">AVAILABLE COINS</p><div style="font:600 42px Cinzel;color:var(--gold2)">${w.balance}</div><form class="form" data-submit="paymentIntent"><select id="payMethod"><option>UPI</option><option>CARD</option><option>NETBANKING</option><option>USDT</option></select><input id="payAmount" type="number" min="1" placeholder="Coin amount" required><button class="gold-btn">Create secure payment intent</button></form><div id="payOut"></div></div>
-<div class="panel"><h3>Wallet Ledger</h3><div class="table-wrap"><table class="data-table"><tbody>${w.transactions.map(t=>`<tr><td>${t.type}</td><td>${t.amount>0?"+":""}${t.amount}</td><td>${t.balance_after}</td><td>${t.created_at}</td></tr>`).join("")}</tbody></table></div></div></div>
-<div class="panel" style="margin-top:18px"><h3>Card Asset Customizer</h3><p class="muted">Upload a template, club logo or official stamp. Your unique watermark remains rendered above the card texture.</p><div class="panel-grid"><div class="form"><label>Card Template</label><input id="assetTemplate" type="file" accept="image/png,image/jpeg,image/webp"><label>Club Logo</label><input id="assetLogo" type="file" accept="image/png,image/jpeg,image/webp"><label>Official Stamp</label><input id="assetStamp" type="file" accept="image/png,image/jpeg,image/webp"><button class="gold-btn" data-action="saveAssets">Upload & apply</button><div id="assetOut"></div></div><div class="panel"><h3>Preview</h3><div id="assetPreview" class="asset-preview"></div></div></div></div>`);
-if(assets.card_template_url)document.querySelector(".digital-card-front").style.backgroundImage=`linear-gradient(135deg,rgba(7,7,9,.76),rgba(20,14,7,.72)),url('${assets.card_template_url}')`;
+async function renderMember(root){
+ const c=await api("/api/member/card");
+ root.innerHTML=shell("Member Dashboard",`
+ <div class="panel-grid">
+  <div class="panel"><h3>Personal Details</h3><div class="member-details">
+   <p><span>Full name</span><strong>${escapeHtml(currentUser.fullName||c.memberName||"Not provided")}</strong></p>
+   <p><span>Email address</span><strong>${escapeHtml(currentUser.email||"Not provided")}</strong></p>
+   <p><span>Contact</span><strong>${escapeHtml(currentUser.phone||"Not provided")}</strong></p>
+   <p><span>Designation</span><strong>${escapeHtml(currentUser.designation||"Member")}</strong></p>
+   <p><span>Membership role</span><strong>MEMBER</strong></p>
+   <p><span>Member since</span><strong>${escapeHtml(currentUser.createdAt?new Date(currentUser.createdAt).toLocaleDateString():"—")}</strong></p>
+  </div></div>
+  <div class="panel"><h3>Membership Identity</h3><p class="eyebrow">SERIAL ID</p><strong>${escapeHtml(c.serialId||"PENDING")}</strong>
+   <p class="eyebrow" style="margin-top:18px">UNIQUE WATERMARK</p><strong>${escapeHtml(c.watermarkId||"PENDING")}</strong>
+   <p class="eyebrow" style="margin-top:18px">MEMBERSHIP STATUS</p><strong style="color:var(--gold-light)">ACTIVE</strong>
+  </div>
+ </div>
+ ${digitalCardMarkup(c)}
+ <div class="panel" style="margin-top:18px"><p class="eyebrow">PAYMENTS & COINS</p><h3>Issuer integration pending</h3>
+  <p class="muted">The Ghost Club membership currently provides identity and club access only. No wallet balance, coin purchase, transfer, cash-out or live payment is available in this portal.</p>
+  <p class="muted">Any future regulated payment feature must be provided by an authorised issuer under its own KYC, eligibility and transaction controls. This membership card is not a payment card.</p>
+  <span class="status-pill pending">PAYMENTS NOT ENABLED</span>
+ </div>`);
 }
-async function uploadAsset(file){if(!file)return null;const fd=new FormData();fd.append("asset",file);const r=await fetch(apiUrl("/api/assets"),{method:"POST",headers:{Authorization:"Bearer "+token},body:fd});const d=await r.json();if(!r.ok)throw Error(d.error||"Asset upload failed");return d}
-async function saveAssets(e){e.preventDefault();try{const t=await uploadAsset(document.getElementById("assetTemplate").files[0]),l=await uploadAsset(document.getElementById("assetLogo").files[0]),s=await uploadAsset(document.getElementById("assetStamp").files[0]);const d=await api("/api/member/assets",{method:"PUT",body:JSON.stringify({cardTemplateKey:t?.objectKey,clubLogoKey:l?.objectKey,officialStampKey:s?.objectKey})});document.getElementById("assetOut").innerHTML='<div class="status">Assets saved and watermark preserved.</div>';if(t)document.getElementById("member-card").style.backgroundImage=`linear-gradient(135deg,rgba(7,7,9,.76),rgba(20,14,7,.72)),url('${t.url}')`}catch(err){document.getElementById("assetOut").textContent=err.message}}
-async function paymentIntent(e){e.preventDefault();try{const d=await api("/api/member/payment-intent",{method:"POST",body:JSON.stringify({amount:Number($("#payAmount").value),method:$("#payMethod").value,idempotencyKey:crypto.randomUUID()})});$("#payOut").innerHTML=`<div class="status">${d.status}<br>${d.message}<br>Reference: ${d.reference}</div>`}catch(err){$("#payOut").textContent=err.message}}
-function renderBranch(root){root.innerHTML=shell("Branch Operations",`<div class="panel-grid"><div class="panel"><h3>Entry / Exit Scanner</h3><form class="form" data-submit="scanEntry"><input id="wm" placeholder="GHOST-WM-XXXX-XX" required><button class="gold-btn">Verify & enter · 100 coins</button></form><button class="ghost-btn" style="margin-top:10px" data-action="scanExit">Record exit</button><div id="scanOut"></div></div><div class="panel"><h3>Cashless POS</h3><form class="form" data-submit="pos"><input id="posWm" placeholder="Watermark ID" required><input id="posAmt" type="number" min="1" placeholder="Coins" required><input id="posNote" placeholder="Service note"><button class="gold-btn">Deduct coins</button></form><hr><form class="form" data-submit="cashTopup"><input id="cashWm" placeholder="Watermark ID" required><input id="cashAmt" type="number" min="1" placeholder="Coins" required><button class="ghost-btn">Verified cash → coins</button></form><div id="posOut"></div></div></div>`)}
-async function scanEntry(e){e.preventDefault();try{const d=await api("/api/branch/entry",{method:"POST",body:JSON.stringify({watermarkId:$("#wm").value.trim()})});$("#scanOut").innerHTML=`<div class="status">Entry accepted for ${d.member.fullName}. Balance: ${d.member.coinBalance}. Access #${d.accessId}</div>`}catch(err){$("#scanOut").textContent=err.message}}
+function renderBranch(root){root.innerHTML=shell("Branch Operations",`
+ <div class="panel-grid">
+  <div class="panel"><h3>Entry / Exit Scanner</h3><p class="muted">Membership access verification does not deduct coins.</p>
+   <form class="form" data-submit="scanEntry"><input id="wm" placeholder="GHOST-WM-XXXX-XX" required><button class="gold-btn">Verify membership & enter</button></form>
+   <button class="ghost-btn" style="margin-top:10px" data-action="scanExit">Record exit</button><div id="scanOut"></div>
+  </div>
+  <div class="panel"><p class="eyebrow">MERCHANT READER</p><h3>Issuer checkout sandbox</h3>
+   <p class="muted">Merchant payments are disabled until an authorised issuer integration is approved. This screen does not collect money, deduct coins or create a settlement.</p>
+   <span class="status-pill pending">SANDBOX FOUNDATION ONLY</span>
+  </div>
+ </div>`)}
+async function scanEntry(e){e.preventDefault();try{const d=await api("/api/branch/entry",{method:"POST",body:JSON.stringify({watermarkId:$("#wm").value.trim()})});$("#scanOut").innerHTML=`<div class="status">Entry accepted for ${d.member.fullName}. No payment or coin deduction. Access #${d.accessId}</div>`}catch(err){$("#scanOut").textContent=err.message}}
 async function scanExit(){try{const d=await api("/api/branch/exit",{method:"POST",body:JSON.stringify({watermarkId:$("#wm").value.trim()})});$("#scanOut").innerHTML=`<div class="status">${d.message}</div>`}catch(err){$("#scanOut").textContent=err.message}}
 async function pos(e){e.preventDefault();try{const d=await api("/api/branch/pos",{method:"POST",body:JSON.stringify({watermarkId:$("#posWm").value,amount:Number($("#posAmt").value),note:$("#posNote").value})});$("#posOut").innerHTML=`<div class="status">POS approved. New balance: ${d.balance}<br>Receipt: ${d.reference}</div>`}catch(err){$("#posOut").textContent=err.message}}
 async function cashTopup(e){e.preventDefault();try{const d=await api("/api/branch/cash-topup",{method:"POST",body:JSON.stringify({watermarkId:$("#cashWm").value,amount:Number($("#cashAmt").value)})});$("#posOut").innerHTML=`<div class="status">Cash verified. New balance: ${d.balance}<br>Receipt: ${d.receipt}</div>`}catch(err){$("#posOut").textContent=err.message}}
