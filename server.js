@@ -203,7 +203,7 @@ app.post("/api/admin/branches/:id/status",auth(["ADMIN"]),async(req,res)=>{
  if(!p.success)return res.status(400).json({error:"Active status and reason are required"});
  const b=await db.prepare("SELECT id,club_name,active FROM branches WHERE id=?").get(req.params.id);
  if(!b)return res.status(404).json({error:"Club not found"});
- await db.prepare("UPDATE branches SET active=? WHERE id=?").run(p.data.active?1:0,b.id);
+ await db.prepare("UPDATE branches SET active=? WHERE id=?").run(p.data.active,b.id);
  await audit(req.user.sub,p.data.active?"CLUB_REACTIVATED":"CLUB_SUSPENDED","BRANCH",b.id,{reason:p.data.reason});
  res.json({ok:true,active:Boolean(p.data.active)});
 });
