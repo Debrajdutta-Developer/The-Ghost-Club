@@ -1,9 +1,9 @@
 # Neon PostgreSQL migration
 
 ## Current code status
-The migration branch now contains an asynchronous PostgreSQL adapter used by `server.js`, `auth.js`, and `scripts/seed.js`. The production start command runs the schema migrator, then the idempotent admin seed, then the Express server.
+The migration branch contains an asynchronous PostgreSQL adapter used by `server.js`, `auth.js`, and `scripts/seed.js`. The production start command runs the schema migrator, then the idempotent admin seed, then the Express server.
 
-The CI workflow checks JavaScript syntax and runs the repository test suite. A successful CI run is not proof that a real Neon database or Render deployment has been cut over.
+The PostgreSQL-backed GitHub Actions workflow starts a disposable PostgreSQL 16 service, applies migration 001, and runs the test suite. CI Run #194 passed for commit `887d785612d08af1ef5c05f9fb9e85aad0c8b5df`. This validates the migration and tests against the CI database; it does not prove that the target Neon database or Render deployment has been cut over.
 
 ## Target architecture
 - Neon PostgreSQL: users, roles, branches, invites, memberships, access logs, sessions and audit records.
@@ -24,8 +24,8 @@ The CI workflow checks JavaScript syntax and runs the repository test suite. A s
 The migration runner targets the database identified by the supplied connection string. Double-check the Neon project and branch before deployment. The initial schema is designed for a fresh database and does not import old SQLite data.
 
 ## Deployment limitations and open work
-- The GitHub CI workflow currently does not connect to a live Neon database. Add an isolated PostgreSQL integration-test database before claiming end-to-end database verification.
-- Render deployment and live health checks have not been independently verified from this repository change.
+- The CI integration test uses a temporary PostgreSQL 16 service, not the intended Neon project.
+- Render deployment and live health checks have not yet been independently verified. An external health-check attempt from this environment could not resolve the Render host, so no live status is claimed.
 - Google Drive upload/download integration and private-file permission tests remain future work.
 - The free Render service configuration does not provision a persistent disk. Do not rely on local uploads for durable member assets.
 - There is no committed `package-lock.json`; dependency installation currently uses `npm install`.
