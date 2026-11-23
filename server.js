@@ -146,7 +146,7 @@ app.post("/api/admin/invites",auth(["ADMIN"]),async(req,res)=>{
  const p=invite.safeParse(req.body);if(!p.success)return res.status(400).json({error:"Full name, designation and a valid recipient email are required"});
  const gmail=await getGmailStatus();
  if(!gmail.connected)return res.status(503).json({error:"Connect the company Gmail sender before creating an email invitation."});
- const code=randomCode("INV"),seed=crypto.randomBytes(4).toString("hex").toUpperCase(),watermark="GHOST-WM-"+seed.slice(0,4)+"-"+seed.slice(4,6),expires=new Date(Date.now()+7*86400000).toISOString();
+ const code="INV-"+crypto.randomBytes(32).toString("hex").toUpperCase(),seed=crypto.randomBytes(4).toString("hex").toUpperCase(),watermark="GHOST-WM-"+seed.slice(0,4)+"-"+seed.slice(4,6),expires=new Date(Date.now()+7*86400000).toISOString();
  const r=await db.prepare("INSERT INTO invites(code_hash,full_name,designation,contact,watermark_id,expires_at,referrer_user_id,card_level,invite_email,delivery_status) VALUES(?,?,?,?,?,?,?,?,?,'PENDING')").run(hashValue(code),p.data.fullName,p.data.designation,p.data.email.toLowerCase(),watermark,expires,req.user.sub,p.data.cardLevel||1,p.data.email.toLowerCase());
  try{
   const base=(process.env.PUBLIC_APP_URL||"https://the-ghost-club.onrender.com").replace(/\/$/,"");
