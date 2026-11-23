@@ -28,11 +28,11 @@ try {
   `);
 
   const files = (await fs.readdir(migrationsDir))
-    .filter((name) => /^\\d+_[a-z0-9_-]+\\.sql$/i.test(name))
+    .filter((name) => /^\d+_[a-z0-9_-]+\.sql$/i.test(name))
     .sort();
 
   for (const file of files) {
-    const migrationId = file.replace(/\\.sql$/i, "");
+    const migrationId = file.replace(/\.sql$/i, "");
     const existing = await client.query(
       "SELECT migration_id FROM ghost_club_schema_migrations WHERE migration_id = $1",
       [migrationId],
