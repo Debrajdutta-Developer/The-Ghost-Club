@@ -200,7 +200,9 @@ async function revokeInvite(id){
  await api("/api/admin/invites/"+encodeURIComponent(id)+"/revoke",{method:"POST",body:"{}"});
  await loadAdminInvites();
 }
-async function loadGmailStatus(){const status=await api("/api/admin/gmail/status");const button=document.querySelector("[data-action=connectGmail]");if(button){button.textContent=status.connected?"Company Gmail connected":"Connect company Gmail";button.title=status.connected?("Sender: "+status.email):"Authorize the company sender account";}}\nasync function connectCompanyGmail(){const d=await api("/api/admin/gmail/connect",{method:"POST",body:"{}"});if(!d.authorizationUrl)throw Error("Gmail authorization URL was not returned.");location.href=d.authorizationUrl;}\nfunction createBranch(e){e.preventDefault();try{const d=await api("/api/admin/branches",{method:"POST",body:JSON.stringify({clubName:$("#clubName").value,secretLocation:$("#location").value,managerName:$("#mgrName").value,managerContact:$("#mgrContact").value,password:$("#mgrPass").value,parentBranchId:$("#parentBranch").value?Number($("#parentBranch").value):null})});$("#branchOut").innerHTML=`<div class="status">Branch ${d.branchId} created.<br>Manager login: ${d.managerLogin}</div>`}catch(err){$("#branchOut").textContent=err.message}}
+async function loadGmailStatus(){const status=await api("/api/admin/gmail/status");const button=document.querySelector("[data-action=connectGmail]");if(button){button.textContent=status.connected?"Company Gmail connected":"Connect company Gmail";button.title=status.connected?("Sender: "+status.email):"Authorize the company sender account";}}
+async function connectCompanyGmail(){const d=await api("/api/admin/gmail/connect",{method:"POST",body:"{}"});if(!d.authorizationUrl)throw Error("Gmail authorization URL was not returned.");location.href=d.authorizationUrl;}
+async function createBranch(e){e.preventDefault();try{const d=await api("/api/admin/branches",{method:"POST",body:JSON.stringify({clubName:$("#clubName").value,secretLocation:$("#location").value,managerName:$("#mgrName").value,managerContact:$("#mgrContact").value,password:$("#mgrPass").value,parentBranchId:$("#parentBranch").value?Number($("#parentBranch").value):null})});$("#branchOut").innerHTML=`<div class="status">Branch ${d.branchId} created.<br>Manager login: ${d.managerLogin}</div>`}catch(err){$("#branchOut").textContent=err.message}}
 async function renderMember(root){
  const c=await api("/api/member/card");
  root.innerHTML=shell("Member Dashboard",`
@@ -283,7 +285,9 @@ document.addEventListener("click", (event) => {
   case "issueCardLevel": issueCardLevel(el.dataset.memberId).catch(err=>alert(err.message)); break;
   case "coinAdjust": coinAdjust(el.dataset.memberId).catch(err=>alert(err.message)); break;
   case "branchStatus": branchStatus(el.dataset.branchId,el.dataset.active==="true").catch(err=>alert(err.message)); break;
-  case "adminQuickInvite": document.getElementById("invName")?.focus(); document.getElementById("admin-tab-overview")?.scrollIntoView({behavior:"smooth",block:"start"}); break;\n  case "connectGmail": connectCompanyGmail().catch(err=>alert(err.message)); break;\n  case "revokeInvite": revokeInvite(el.dataset.inviteId).catch(err=>alert(err.message)); break;
+  case "adminQuickInvite": document.getElementById("invName")?.focus(); document.getElementById("admin-tab-overview")?.scrollIntoView({behavior:"smooth",block:"start"}); break;
+  case "connectGmail": connectCompanyGmail().catch(err=>alert(err.message)); break;
+  case "revokeInvite": revokeInvite(el.dataset.inviteId).catch(err=>alert(err.message)); break;
  }
 });
 document.addEventListener("click", (event) => {
