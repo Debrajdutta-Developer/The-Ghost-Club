@@ -43,19 +43,12 @@ try {
     }
 
     const sql = await fs.readFile(path.join(migrationsDir, file), "utf8");
-    await client.query("BEGIN");
-    try {
-      await client.query(sql);
-      await client.query(
-        "INSERT INTO ghost_club_schema_migrations(migration_id) VALUES($1)",
-        [migrationId],
-      );
-      await client.query("COMMIT");
-      console.log(`[migrate] Applied ${migrationId} successfully.`);
-    } catch (error) {
-      await client.query("ROLLBACK");
-      throw error;
-    }
+    await client.query(sql);
+    await client.query(
+      "INSERT INTO ghost_club_schema_migrations(migration_id) VALUES($1)",
+      [migrationId],
+    );
+    console.log(`[migrate] Applied ${migrationId} successfully.`);
   }
 } finally {
   try {
