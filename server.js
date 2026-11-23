@@ -270,8 +270,11 @@ app.post("/api/admin/assets",auth(["ADMIN"]),privateAssetUpload.single("asset"),
  const key="official/"+crypto.randomUUID()+"."+ext;
  await putPrivateObject({key,body:req.file.buffer,contentType:req.file.mimetype});
  try{
-  const row=await db.prepare("INSERT INTO assets(owner_user_id,object_key,content_type,size_bytes) VALUES(?,?,?,?)").run(req.user.sub,key,req.file.mimetype,req.file.size);
-  await audit(req.user.sub,"PRIVATE_ASSET_UPLOADED","ASSET",row.lastInsertRowid,{contentType:req.file.mimetype,sizeBytes:req.file.size});
+  const row=await transaction(async()=>{
+   const inserted=await db.prepare("INSERT INTO assets(owner_user_id,object_key,content_type,size_bytes) VALUES(?,?,?,?)").run(req.user.sub,key,req.file.mimetype,req.file.size);
+   await audit(req.user.sub,"PRIVATE_ASSET_UPLOADED","ASSET",inserted.lastInsertRowid,{contentType:req.file.mimetype,sizeBytes:req.file.size});
+   return inserted;
+  });
   res.status(201).json({id:row.lastInsertRowid,objectKey:key,url:await signedPrivateObjectUrl(key)});
  }catch(error){
   await deletePrivateObject(key).catch(()=>{});
