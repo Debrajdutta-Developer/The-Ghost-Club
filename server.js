@@ -12,6 +12,7 @@ import { db, transaction, audit } from "./db.js";
 import { auth, hashPassword, signToken, verifyPassword, revokeSession } from "./auth.js";
 import { hashValue, nowIso, randomCode, safeUser } from "./utils.js";
 import { putPrivateObject, deletePrivateObject, signedPrivateObjectUrl } from "./object-storage.js";
+import { createGmailAuthorizationUrl, completeGmailAuthorization, getGmailStatus, sendInvitationEmail } from "./mailer.js";
 dotenv.config();
 
 const app=express(), port=Number(process.env.PORT||3000), publicDir=path.resolve("public"), uploadDir=path.resolve(process.env.UPLOAD_DIR||"uploads");
@@ -49,7 +50,7 @@ app.use(express.static(publicDir));
 const upload=multer({dest:uploadDir,limits:{fileSize:5*1024*1024},fileFilter:(_,f,cb)=>cb(null,/^image\/(png|jpeg|webp)$/.test(f.mimetype))});
 const privateAssetUpload=multer({storage:multer.memoryStorage(),limits:{fileSize:5*1024*1024},fileFilter:(_,f,cb)=>cb(null,/^image\/(png|jpeg|webp)$/.test(f.mimetype))});
 const login=z.object({email:z.string().email(),password:z.string().min(8).max(128)});
-const invite=z.object({fullName:z.string().min(2).max(100),designation:z.string().min(2).max(100),contact:z.string().min(3).max(120),cardLevel:z.number().int().min(1).max(10).optional()});
+const invite=z.object({fullName:z.string().min(2).max(100),designation:z.string().min(2).max(100),email:z.string().email().max(254),cardLevel:z.number().int().min(1).max(10).optional()});
 const memberReg=z.object({inviteCode:z.string().min(8),email:z.string().email(),password:z.string().min(8).max(128),phone:z.string().min(5).max(30)});
 const branch=z.object({clubName:z.string().min(2).max(100),secretLocation:z.string().min(2).max(180),managerName:z.string().min(2).max(100),managerContact:z.string().min(5).max(30),password:z.string().min(8).max(128),parentBranchId:z.number().int().positive().nullable().optional()});
 const wm=z.object({watermarkId:z.string().min(8).max(40)});
@@ -84,16 +85,18 @@ app.post("/api/auth/member-register",async(req,res)=>{
    // Serialize redemption attempts for this invite. Only the transaction that
    // observes it unredeemed while holding the row lock may create a member.
    const inv=await db.prepare("SELECT * FROM invites WHERE code_hash=? FOR UPDATE").get(hashValue(p.data.inviteCode.trim().toUpperCase()));
-   if(!inv||inv.redeemed_at||new Date(inv.expires_at).getTime()<=Date.now())throw Error("INVITE_INVALID");
+   if(!inv||inv.redeemed_at||inv.revoked_at||new Date(inv.expires_at).getTime()<=Date.now())throw Error("INVITE_INVALID");
+   if(inv.invite_email&&inv.invite_email.toLowerCase()!==p.data.email.toLowerCase())throw Error("INVITE_EMAIL_MISMATCH");
    if(await db.prepare("SELECT id FROM users WHERE email=?").get(p.data.email.toLowerCase()))throw Error("EMAIL_EXISTS");
    const r=await db.prepare("INSERT INTO users(role,email,phone,password_hash,full_name,designation,serial_id,watermark_id,watermark_hash,card_level,referred_by_user_id) VALUES('MEMBER',?,?,?,?,?,?,?,?,?,?)").run(p.data.email.toLowerCase(),p.data.phone,hashPassword(p.data.password),inv.full_name,inv.designation,serial,inv.watermark_id,hashValue(inv.watermark_id),inv.card_level||1,inv.referrer_user_id||null);
-   const redeemed=await db.prepare("UPDATE invites SET redeemed_at=datetime('now') WHERE id=? AND redeemed_at IS NULL").run(inv.id);
+   const redeemed=await db.prepare("UPDATE invites SET redeemed_at=NOW(),delivery_status='REDEEMED' WHERE id=? AND redeemed_at IS NULL AND revoked_at IS NULL").run(inv.id);
    if(redeemed.changes!==1)throw Error("INVITE_INVALID");
    u=await db.prepare("SELECT * FROM users WHERE id=?").get(r.lastInsertRowid);
    await audit(null,"INVITE_REDEEMED","INVITE",inv.id,{memberId:u.id});
   });
  } catch(e) {
-  if(e.message==="INVITE_INVALID")return res.status(400).json({error:"Invite code is invalid, expired, or already redeemed"});
+  if(e.message==="INVITE_INVALID")return res.status(400).json({error:"Invite link is invalid, expired, revoked, or already redeemed"});
+  if(e.message==="INVITE_EMAIL_MISMATCH")return res.status(403).json({error:"This invitation was issued to a different email address"});
   if(e.message==="EMAIL_EXISTS"||e.code==="23505")return res.status(409).json({error:"Email already registered or member details already exist"});
   throw e;
  }
@@ -104,11 +107,66 @@ app.post("/api/auth/logout",auth(["ADMIN","BRANCH_MANAGER","MEMBER"]),async(req,
 });
 app.get("/api/me",auth(["ADMIN","BRANCH_MANAGER","MEMBER"]),async(req,res)=>{const u=await db.prepare("SELECT * FROM users WHERE id=?").get(req.user.sub);u?res.json({user:safeUser(u)}):res.status(404).json({error:"User not found"})});
 
+app.get("/api/invites/validate",async(req,res)=>{
+ const token=String(req.query.token||"").trim().toUpperCase();
+ if(token.length<8||token.length>100)return res.status(400).json({error:"Invitation link is invalid"});
+ const inv=await db.prepare("SELECT full_name,designation,invite_email,expires_at,redeemed_at,revoked_at FROM invites WHERE code_hash=?").get(hashValue(token));
+ if(!inv||inv.redeemed_at||inv.revoked_at||new Date(inv.expires_at).getTime()<=Date.now())return res.status(404).json({error:"Invitation is invalid, expired, revoked, or already used"});
+ if(!inv.invite_email)return res.status(409).json({error:"This is a legacy invitation code. Contact the administrator for an official email invitation."});
+ res.json({valid:true,fullName:inv.full_name,designation:inv.designation,email:inv.invite_email,expiresAt:inv.expires_at});
+});
+app.get("/api/admin/gmail/status",auth(["ADMIN"]),async(req,res)=>res.json(await getGmailStatus()));
+app.post("/api/admin/gmail/connect",auth(["ADMIN"]),async(req,res)=>{
+ try{res.json({authorizationUrl:await createGmailAuthorizationUrl(req.user.sub)});}
+ catch(error){res.status(503).json({error:"Gmail OAuth setup is incomplete. Configure the Google OAuth client on Render first."});}
+});
+app.post("/api/admin/gmail/disconnect",auth(["ADMIN"]),async(req,res)=>{
+ await db.prepare("DELETE FROM integration_secrets WHERE provider='gmail'").run();
+ await audit(req.user.sub,"GMAIL_DISCONNECTED","INTEGRATION",null);
+ res.json({ok:true});
+});
+app.get("/api/integrations/gmail/callback",async(req,res)=>{
+ try{
+  if(req.query.error)throw new Error("Google authorization was cancelled.");
+  const code=String(req.query.code||""),state=String(req.query.state||"");
+  if(!code||!state)throw new Error("Google authorization response is incomplete.");
+  const connected=await completeGmailAuthorization(code,state);
+  await audit(connected.adminId,"GMAIL_CONNECTED","INTEGRATION",null,{email:connected.email});
+  res.redirect("/?gmail=connected");
+ }catch(error){
+  console.error("[gmail-oauth] callback failed:",error.message);
+  res.redirect("/?gmail=connection-failed");
+ }
+});
+app.get("/api/admin/invites",auth(["ADMIN"]),async(req,res)=>{
+ const invites=await db.prepare("SELECT id,full_name,designation,invite_email,delivery_status,expires_at,sent_at,redeemed_at,revoked_at,created_at FROM invites ORDER BY id DESC LIMIT 100").all();
+ res.json({invites});
+});
 app.post("/api/admin/invites",auth(["ADMIN"]),async(req,res)=>{
- const p=invite.safeParse(req.body);if(!p.success)return res.status(400).json({error:"Invalid invite details"});
+ const p=invite.safeParse(req.body);if(!p.success)return res.status(400).json({error:"Full name, designation and a valid recipient email are required"});
+ const gmail=await getGmailStatus();
+ if(!gmail.connected)return res.status(503).json({error:"Connect the company Gmail sender before creating an email invitation."});
  const code=randomCode("INV"),seed=crypto.randomBytes(4).toString("hex").toUpperCase(),watermark="GHOST-WM-"+seed.slice(0,4)+"-"+seed.slice(4,6),expires=new Date(Date.now()+7*86400000).toISOString();
- const r=await db.prepare("INSERT INTO invites(code_hash,full_name,designation,contact,watermark_id,expires_at,referrer_user_id,card_level) VALUES(?,?,?,?,?,?,?,?)").run(hashValue(code),p.data.fullName,p.data.designation,p.data.contact,watermark,expires,req.user.sub,p.data.cardLevel||1);
- await audit(req.user.sub,"INVITE_CREATED","INVITE",r.lastInsertRowid);res.status(201).json({inviteCode:code,watermarkId:watermark,expiresAt:expires,fullName:p.data.fullName,cardLevel:p.data.cardLevel||1,referralRecorded:true});
+ const r=await db.prepare("INSERT INTO invites(code_hash,full_name,designation,contact,watermark_id,expires_at,referrer_user_id,card_level,invite_email,delivery_status) VALUES(?,?,?,?,?,?,?,?,?,'PENDING')").run(hashValue(code),p.data.fullName,p.data.designation,p.data.email.toLowerCase(),watermark,expires,req.user.sub,p.data.cardLevel||1,p.data.email.toLowerCase());
+ try{
+  const base=(process.env.PUBLIC_APP_URL||"https://the-ghost-club.onrender.com").replace(/\/$/,"");
+  await sendInvitationEmail({to:p.data.email.toLowerCase(),fullName:p.data.fullName,redeemUrl:base+"/?redeem="+encodeURIComponent(code),expiresAt:expires});
+  await db.prepare("UPDATE invites SET delivery_status='SENT',sent_at=NOW(),last_delivery_error=NULL WHERE id=?").run(r.lastInsertRowid);
+  await audit(req.user.sub,"INVITE_EMAIL_SENT","INVITE",r.lastInsertRowid,{recipient:p.data.email.toLowerCase()});
+  res.status(201).json({ok:true,inviteId:r.lastInsertRowid,deliveryStatus:"SENT",recipient:p.data.email.toLowerCase(),watermarkId:watermark,expiresAt:expires,cardLevel:p.data.cardLevel||1});
+ }catch(error){
+  await db.prepare("UPDATE invites SET delivery_status='FAILED',last_delivery_error=? WHERE id=?").run(String(error.message||"Email delivery failed").slice(0,500),r.lastInsertRowid);
+  await audit(req.user.sub,"INVITE_EMAIL_FAILED","INVITE",r.lastInsertRowid);
+  res.status(502).json({error:"Invitation was recorded but the email could not be delivered. Check the Gmail connection and create a replacement invitation.",inviteId:r.lastInsertRowid});
+ }
+});
+app.post("/api/admin/invites/:id/revoke",auth(["ADMIN"]),async(req,res)=>{
+ const row=await db.prepare("SELECT id,redeemed_at,revoked_at FROM invites WHERE id=?").get(req.params.id);
+ if(!row)return res.status(404).json({error:"Invitation not found"});
+ if(row.redeemed_at)return res.status(409).json({error:"A redeemed invitation cannot be revoked"});
+ await db.prepare("UPDATE invites SET revoked_at=NOW(),delivery_status='REVOKED' WHERE id=? AND redeemed_at IS NULL").run(row.id);
+ await audit(req.user.sub,"INVITE_REVOKED","INVITE",row.id);
+ res.json({ok:true,status:"REVOKED"});
 });
 app.get("/api/admin/members/search",auth(["ADMIN"]),async(req,res)=>{
  const q=String(req.query.q||"").trim().toLowerCase();
