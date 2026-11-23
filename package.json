@@ -8,8 +8,6 @@
     "dev": "node --watch server.js",
     "seed": "node scripts/seed.js",
     "test": "node --test",
-    "test:payments": "node scripts/payment-stress.js 1000",
-    "test:payments:100k": "node scripts/payment-stress.js 100000",
     "db:migrate": "node scripts/migrate-postgres.js"
   },
   "dependencies": {
