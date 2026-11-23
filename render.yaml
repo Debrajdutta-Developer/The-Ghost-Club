@@ -21,7 +21,9 @@ services:
         value: production
       - key: PAYMENT_HMAC_SECRET
         generateValue: true
-      - key: DB_FILE
-        value: /var/data/ghost-club.db
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_URL_UNPOOLED
+        sync: false
       - key: UPLOAD_DIR
         value: /var/data/uploads
