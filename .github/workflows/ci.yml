@@ -37,5 +37,7 @@ jobs:
       - run: node --check auth.js
       - run: node --check scripts/seed.js
       - run: node --check scripts/migrate-postgres.js
+      - run: node --check object-storage.js
+      - run: node --check scripts/verify-neon-storage.js
       - run: npm run db:migrate
       - run: npm test
