@@ -6,10 +6,25 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: ghostclub_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d ghostclub_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     env:
+      NODE_ENV: test
       JWT_SECRET: ci-test-secret
-      PAYMENT_MODE: sandbox
-      PAYMENT_HMAC_SECRET: ci-payment-secret
+      PAYMENT_MODE: disabled
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/ghostclub_test
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -22,4 +37,5 @@ jobs:
       - run: node --check auth.js
       - run: node --check scripts/seed.js
       - run: node --check scripts/migrate-postgres.js
+      - run: npm run db:migrate
       - run: npm test
