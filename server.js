@@ -76,11 +76,25 @@ app.post("/api/auth/branch-login",async(req,res)=>{
 });
 app.post("/api/auth/member-register",async(req,res)=>{
  const p=memberReg.safeParse(req.body);if(!p.success)return res.status(400).json({error:"Invalid registration details"});
- const inv=await db.prepare("SELECT * FROM invites WHERE code_hash=? AND redeemed_at IS NULL AND expires_at>datetime('now')").get(hashValue(p.data.inviteCode.trim().toUpperCase()));
- if(!inv)return res.status(400).json({error:"Invite code is invalid, expired, or already redeemed"});
- if(await db.prepare("SELECT id FROM users WHERE email=?").get(p.data.email.toLowerCase()))return res.status(409).json({error:"Email already registered"});
  const serial="GHOST-"+crypto.randomBytes(4).toString("hex").toUpperCase();let u;
- await transaction(async()=>{const r=await db.prepare("INSERT INTO users(role,email,phone,password_hash,full_name,designation,serial_id,watermark_id,watermark_hash,card_level,referred_by_user_id) VALUES('MEMBER',?,?,?,?,?,?,?,?,?,?)").run(p.data.email.toLowerCase(),p.data.phone,hashPassword(p.data.password),inv.full_name,inv.designation,serial,inv.watermark_id,hashValue(inv.watermark_id),inv.card_level||1,inv.referrer_user_id||null);await db.prepare("UPDATE invites SET redeemed_at=datetime('now') WHERE id=?").run(inv.id);u=await db.prepare("SELECT * FROM users WHERE id=?").get(r.lastInsertRowid);await audit(null,"INVITE_REDEEMED","INVITE",inv.id,{memberId:u.id})});
+ try {
+  await transaction(async()=>{
+   // Serialize redemption attempts for this invite. Only the transaction that
+   // observes it unredeemed while holding the row lock may create a member.
+   const inv=await db.prepare("SELECT * FROM invites WHERE code_hash=? FOR UPDATE").get(hashValue(p.data.inviteCode.trim().toUpperCase()));
+   if(!inv||inv.redeemed_at||new Date(inv.expires_at).getTime()<=Date.now())throw Error("INVITE_INVALID");
+   if(await db.prepare("SELECT id FROM users WHERE email=?").get(p.data.email.toLowerCase()))throw Error("EMAIL_EXISTS");
+   const r=await db.prepare("INSERT INTO users(role,email,phone,password_hash,full_name,designation,serial_id,watermark_id,watermark_hash,card_level,referred_by_user_id) VALUES('MEMBER',?,?,?,?,?,?,?,?,?,?)").run(p.data.email.toLowerCase(),p.data.phone,hashPassword(p.data.password),inv.full_name,inv.designation,serial,inv.watermark_id,hashValue(inv.watermark_id),inv.card_level||1,inv.referrer_user_id||null);
+   const redeemed=await db.prepare("UPDATE invites SET redeemed_at=datetime('now') WHERE id=? AND redeemed_at IS NULL").run(inv.id);
+   if(redeemed.changes!==1)throw Error("INVITE_INVALID");
+   u=await db.prepare("SELECT * FROM users WHERE id=?").get(r.lastInsertRowid);
+   await audit(null,"INVITE_REDEEMED","INVITE",inv.id,{memberId:u.id});
+  });
+ } catch(e) {
+  if(e.message==="INVITE_INVALID")return res.status(400).json({error:"Invite code is invalid, expired, or already redeemed"});
+  if(e.message==="EMAIL_EXISTS"||e.code==="23505")return res.status(409).json({error:"Email already registered or member details already exist"});
+  throw e;
+ }
  res.status(201).json({token:await signToken(u),user:safeUser(u)});
 });
 app.post("/api/auth/logout",auth(["ADMIN","BRANCH_MANAGER","MEMBER"]),async(req,res)=>{
