@@ -15,8 +15,7 @@ const client = new Client({
   connectionTimeoutMillis: 15_000,
 });
 
-const migrationId = "001_initial_postgres";
-const migrationPath = path.resolve("migrations/001_initial_postgres.sql");
+const migrationsDir = path.resolve("migrations");
 
 try {
   await client.connect();
@@ -28,14 +27,22 @@ try {
     )
   `);
 
-  const existing = await client.query(
-    "SELECT migration_id FROM ghost_club_schema_migrations WHERE migration_id = $1",
-    [migrationId],
-  );
-  if (existing.rowCount > 0) {
-    console.log(`[migrate] ${migrationId} already applied; no changes made.`);
-  } else {
-    const sql = await fs.readFile(migrationPath, "utf8");
+  const files = (await fs.readdir(migrationsDir))
+    .filter((name) => /^\d+_[a-z0-9_-]+\.sql$/i.test(name))
+    .sort();
+
+  for (const file of files) {
+    const migrationId = file.replace(/\.sql$/i, "");
+    const existing = await client.query(
+      "SELECT migration_id FROM ghost_club_schema_migrations WHERE migration_id = $1",
+      [migrationId],
+    );
+    if (existing.rowCount > 0) {
+      console.log(`[migrate] ${migrationId} already applied; no changes made.`);
+      continue;
+    }
+
+    const sql = await fs.readFile(path.join(migrationsDir, file), "utf8");
     await client.query(sql);
     await client.query(
       "INSERT INTO ghost_club_schema_migrations(migration_id) VALUES($1)",

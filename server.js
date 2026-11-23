@@ -11,6 +11,7 @@ import { z } from "zod";
 import { db, transaction, audit } from "./db.js";
 import { auth, hashPassword, signToken, verifyPassword, revokeSession } from "./auth.js";
 import { hashValue, nowIso, randomCode, safeUser } from "./utils.js";
+import { putPrivateObject, deletePrivateObject, signedPrivateObjectUrl } from "./object-storage.js";
 dotenv.config();
 
 const app=express(), port=Number(process.env.PORT||3000), publicDir=path.resolve("public"), uploadDir=path.resolve(process.env.UPLOAD_DIR||"uploads");
@@ -46,6 +47,7 @@ app.use("/api/auth/member-register",authLimiter);
 app.use(express.static(publicDir));
 
 const upload=multer({dest:uploadDir,limits:{fileSize:5*1024*1024},fileFilter:(_,f,cb)=>cb(null,/^image\/(png|jpeg|webp)$/.test(f.mimetype))});
+const privateAssetUpload=multer({storage:multer.memoryStorage(),limits:{fileSize:5*1024*1024},fileFilter:(_,f,cb)=>cb(null,/^image\/(png|jpeg|webp)$/.test(f.mimetype))});
 const login=z.object({email:z.string().email(),password:z.string().min(8).max(128)});
 const invite=z.object({fullName:z.string().min(2).max(100),designation:z.string().min(2).max(100),contact:z.string().min(3).max(120),cardLevel:z.number().int().min(1).max(10).optional()});
 const memberReg=z.object({inviteCode:z.string().min(8),email:z.string().email(),password:z.string().min(8).max(128),phone:z.string().min(5).max(30)});
@@ -261,6 +263,29 @@ function paymentSignature(body){return crypto.createHmac("sha256",PAYMENT_HMAC).
 app.post("/api/member/payment-intent",auth(["MEMBER"]),async(req,res)=>res.status(410).json({error:"Legacy payment intent is disabled. No funds or coins can be purchased through this endpoint."}));
 app.post("/api/payments/sandbox/confirm",auth(["ADMIN"]),async(req,res)=>res.status(410).json({error:"Legacy sandbox confirmation is disabled. It cannot credit member balances."}));
 app.post("/api/assets",auth(["ADMIN","MEMBER"]),async(req,res)=>res.status(410).json({error:"Member card assets are locked to the official tier templates."}));
+app.post("/api/admin/assets",auth(["ADMIN"]),privateAssetUpload.single("asset"),async(req,res)=>{
+ if(!req.file)return res.status(400).json({error:"PNG, JPEG or WebP image required"});
+ const ext={ "image/png":"png","image/jpeg":"jpg","image/webp":"webp" }[req.file.mimetype];
+ if(!ext)return res.status(415).json({error:"Unsupported image type"});
+ const key="official/"+crypto.randomUUID()+"."+ext;
+ await putPrivateObject({key,body:req.file.buffer,contentType:req.file.mimetype});
+ try{
+  const row=await transaction(async()=>{
+   const inserted=await db.prepare("INSERT INTO assets(owner_user_id,object_key,content_type,size_bytes) VALUES(?,?,?,?)").run(req.user.sub,key,req.file.mimetype,req.file.size);
+   await audit(req.user.sub,"PRIVATE_ASSET_UPLOADED","ASSET",inserted.lastInsertRowid,{contentType:req.file.mimetype,sizeBytes:req.file.size});
+   return inserted;
+  });
+  res.status(201).json({id:row.lastInsertRowid,objectKey:key,url:await signedPrivateObjectUrl(key)});
+ }catch(error){
+  await deletePrivateObject(key).catch(()=>{});
+  throw error;
+ }
+});
+app.get("/api/admin/assets/:id/url",auth(["ADMIN"]),async(req,res)=>{
+ const asset=await db.prepare("SELECT id,object_key,content_type FROM assets WHERE id=?").get(req.params.id);
+ if(!asset)return res.status(404).json({error:"Asset not found"});
+ res.json({id:asset.id,contentType:asset.content_type,url:await signedPrivateObjectUrl(asset.object_key)});
+});
 app.get("/api/member/assets",auth(["MEMBER","ADMIN"]),async(req,res)=>res.status(410).json({error:"Card customization is disabled. Official card tiers use fixed templates."}));
 app.put("/api/member/assets",auth(["MEMBER","ADMIN"]),async(req,res)=>res.status(410).json({error:"Card customization is disabled. Official card tiers use fixed templates."}));
 app.use("/uploads",express.static(uploadDir,{maxAge:"1h"}));
