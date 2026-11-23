@@ -1,0 +1,51 @@
+import "dotenv/config";
+import fs from "node:fs/promises";
+import path from "node:path";
+import pg from "pg";
+
+const connectionString = process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL;
+if (!connectionString) {
+  throw new Error("Set DATABASE_URL_UNPOOLED (preferred) or DATABASE_URL before running migrations.");
+}
+
+const { Client } = pg;
+const client = new Client({
+  connectionString,
+  application_name: "the-ghost-club-migrator",
+  connectionTimeoutMillis: 15_000,
+});
+
+const migrationId = "001_initial_postgres";
+const migrationPath = path.resolve("migrations/001_initial_postgres.sql");
+
+try {
+  await client.connect();
+  await client.query("SELECT pg_advisory_lock(hashtext($1))", ["the-ghost-club-schema"]);
+  await client.query(`
+    CREATE TABLE IF NOT EXISTS schema_migrations (
+      migration_id TEXT PRIMARY KEY,
+      applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+
+  const existing = await client.query(
+    "SELECT migration_id FROM schema_migrations WHERE migration_id = $1",
+    [migrationId],
+  );
+  if (existing.rowCount > 0) {
+    console.log(`[migrate] ${migrationId} already applied; no changes made.`);
+  } else {
+    const sql = await fs.readFile(migrationPath, "utf8");
+    await client.query(sql);
+    await client.query(
+      "INSERT INTO schema_migrations(migration_id) VALUES($1)",
+      [migrationId],
+    );
+    console.log(`[migrate] Applied ${migrationId} successfully.`);
+  }
+} finally {
+  try {
+    await client.query("SELECT pg_advisory_unlock(hashtext($1))", ["the-ghost-club-schema"]);
+  } catch {}
+  await client.end().catch(() => {});
+}

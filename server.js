@@ -55,50 +55,64 @@ const charge=z.object({watermarkId:z.string(),amount:z.number().int().positive()
 
 app.get("/api/health",(_,res)=>res.json({ok:true,service:"the-ghost-club",time:nowIso()}));
 
-app.post("/api/auth/admin-login",(req,res)=>{
+app.post("/api/auth/admin-login",async(req,res)=>{
  const p=login.safeParse(req.body);if(!p.success)return res.status(400).json({error:"Invalid credentials format"});
- const u=db.prepare("SELECT * FROM users WHERE email=? AND role='ADMIN' AND status='ACTIVE'").get(p.data.email.toLowerCase());
+ const u=await db.prepare("SELECT * FROM users WHERE email=? AND role='ADMIN' AND status='ACTIVE'").get(p.data.email.toLowerCase());
  if(!u||!verifyPassword(p.data.password,u.password_hash))return res.status(401).json({error:"Invalid credentials"});
- audit(u.id,"LOGIN","USER",u.id);res.json({token:signToken(u),user:safeUser(u)});
+ await audit(u.id,"LOGIN","USER",u.id);res.json({token:await signToken(u),user:safeUser(u)});
 });
-app.post("/api/auth/member-login",(req,res)=>{
+app.post("/api/auth/member-login",async(req,res)=>{
  const p=login.safeParse(req.body);if(!p.success)return res.status(400).json({error:"Invalid credentials format"});
- const u=db.prepare("SELECT * FROM users WHERE email=? AND role='MEMBER' AND status='ACTIVE'").get(p.data.email.toLowerCase());
+ const u=await db.prepare("SELECT * FROM users WHERE email=? AND role='MEMBER' AND status='ACTIVE'").get(p.data.email.toLowerCase());
  if(!u||!verifyPassword(p.data.password,u.password_hash))return res.status(401).json({error:"Invalid credentials"});
- audit(u.id,"LOGIN","USER",u.id);res.json({token:signToken(u),user:safeUser(u)});
+ await audit(u.id,"LOGIN","USER",u.id);res.json({token:await signToken(u),user:safeUser(u)});
 });
-app.post("/api/auth/branch-login",(req,res)=>{
+app.post("/api/auth/branch-login",async(req,res)=>{
  const p=z.object({clubName:z.string(),managerContact:z.string(),password:z.string()}).safeParse(req.body);if(!p.success)return res.status(400).json({error:"Invalid login format"});
- const b=db.prepare("SELECT * FROM branches WHERE club_name=? AND manager_contact=? AND active=1").get(p.data.clubName,p.data.managerContact);
+ const b=await db.prepare("SELECT * FROM branches WHERE club_name=? AND manager_contact=? AND active=1").get(p.data.clubName,p.data.managerContact);
  if(!b||!verifyPassword(p.data.password,b.credential_hash))return res.status(401).json({error:"Invalid branch credentials"});
- const u=db.prepare("SELECT * FROM users WHERE branch_id=? AND role='BRANCH_MANAGER'").get(b.id);if(!u)return res.status(403).json({error:"Manager account unavailable"});
- res.json({token:signToken(u),user:safeUser(u),branch:{id:b.id,clubName:b.club_name,secretLocation:b.secret_location}});
+ const u=await db.prepare("SELECT * FROM users WHERE branch_id=? AND role='BRANCH_MANAGER'").get(b.id);if(!u)return res.status(403).json({error:"Manager account unavailable"});
+ res.json({token:await signToken(u),user:safeUser(u),branch:{id:b.id,clubName:b.club_name,secretLocation:b.secret_location}});
 });
-app.post("/api/auth/member-register",(req,res)=>{
+app.post("/api/auth/member-register",async(req,res)=>{
  const p=memberReg.safeParse(req.body);if(!p.success)return res.status(400).json({error:"Invalid registration details"});
- const inv=db.prepare("SELECT * FROM invites WHERE code_hash=? AND redeemed_at IS NULL AND expires_at>datetime('now')").get(hashValue(p.data.inviteCode.trim().toUpperCase()));
- if(!inv)return res.status(400).json({error:"Invite code is invalid, expired, or already redeemed"});
- if(db.prepare("SELECT id FROM users WHERE email=?").get(p.data.email.toLowerCase()))return res.status(409).json({error:"Email already registered"});
  const serial="GHOST-"+crypto.randomBytes(4).toString("hex").toUpperCase();let u;
- transaction(()=>{const r=db.prepare("INSERT INTO users(role,email,phone,password_hash,full_name,designation,serial_id,watermark_id,watermark_hash,card_level,referred_by_user_id) VALUES('MEMBER',?,?,?,?,?,?,?,?,?,?)").run(p.data.email.toLowerCase(),p.data.phone,hashPassword(p.data.password),inv.full_name,inv.designation,serial,inv.watermark_id,hashValue(inv.watermark_id),inv.card_level||1,inv.referrer_user_id||null);db.prepare("UPDATE invites SET redeemed_at=datetime('now') WHERE id=?").run(inv.id);u=db.prepare("SELECT * FROM users WHERE id=?").get(r.lastInsertRowid);audit(null,"INVITE_REDEEMED","INVITE",inv.id,{memberId:u.id})});
- res.status(201).json({token:signToken(u),user:safeUser(u)});
+ try {
+  await transaction(async()=>{
+   // Serialize redemption attempts for this invite. Only the transaction that
+   // observes it unredeemed while holding the row lock may create a member.
+   const inv=await db.prepare("SELECT * FROM invites WHERE code_hash=? FOR UPDATE").get(hashValue(p.data.inviteCode.trim().toUpperCase()));
+   if(!inv||inv.redeemed_at||new Date(inv.expires_at).getTime()<=Date.now())throw Error("INVITE_INVALID");
+   if(await db.prepare("SELECT id FROM users WHERE email=?").get(p.data.email.toLowerCase()))throw Error("EMAIL_EXISTS");
+   const r=await db.prepare("INSERT INTO users(role,email,phone,password_hash,full_name,designation,serial_id,watermark_id,watermark_hash,card_level,referred_by_user_id) VALUES('MEMBER',?,?,?,?,?,?,?,?,?,?)").run(p.data.email.toLowerCase(),p.data.phone,hashPassword(p.data.password),inv.full_name,inv.designation,serial,inv.watermark_id,hashValue(inv.watermark_id),inv.card_level||1,inv.referrer_user_id||null);
+   const redeemed=await db.prepare("UPDATE invites SET redeemed_at=datetime('now') WHERE id=? AND redeemed_at IS NULL").run(inv.id);
+   if(redeemed.changes!==1)throw Error("INVITE_INVALID");
+   u=await db.prepare("SELECT * FROM users WHERE id=?").get(r.lastInsertRowid);
+   await audit(null,"INVITE_REDEEMED","INVITE",inv.id,{memberId:u.id});
+  });
+ } catch(e) {
+  if(e.message==="INVITE_INVALID")return res.status(400).json({error:"Invite code is invalid, expired, or already redeemed"});
+  if(e.message==="EMAIL_EXISTS"||e.code==="23505")return res.status(409).json({error:"Email already registered or member details already exist"});
+  throw e;
+ }
+ res.status(201).json({token:await signToken(u),user:safeUser(u)});
 });
-app.post("/api/auth/logout",auth(["ADMIN","BRANCH_MANAGER","MEMBER"]),(req,res)=>{
- revokeSession(req.user.sid);audit(req.user.sub,"LOGOUT","SESSION",null,{sessionId:req.user.sid});res.json({ok:true});
+app.post("/api/auth/logout",auth(["ADMIN","BRANCH_MANAGER","MEMBER"]),async(req,res)=>{
+ await revokeSession(req.user.sid);await audit(req.user.sub,"LOGOUT","SESSION",null,{sessionId:req.user.sid});res.json({ok:true});
 });
-app.get("/api/me",auth(["ADMIN","BRANCH_MANAGER","MEMBER"]),(req,res)=>{const u=db.prepare("SELECT * FROM users WHERE id=?").get(req.user.sub);u?res.json({user:safeUser(u)}):res.status(404).json({error:"User not found"})});
+app.get("/api/me",auth(["ADMIN","BRANCH_MANAGER","MEMBER"]),async(req,res)=>{const u=await db.prepare("SELECT * FROM users WHERE id=?").get(req.user.sub);u?res.json({user:safeUser(u)}):res.status(404).json({error:"User not found"})});
 
-app.post("/api/admin/invites",auth(["ADMIN"]),(req,res)=>{
+app.post("/api/admin/invites",auth(["ADMIN"]),async(req,res)=>{
  const p=invite.safeParse(req.body);if(!p.success)return res.status(400).json({error:"Invalid invite details"});
  const code=randomCode("INV"),seed=crypto.randomBytes(4).toString("hex").toUpperCase(),watermark="GHOST-WM-"+seed.slice(0,4)+"-"+seed.slice(4,6),expires=new Date(Date.now()+7*86400000).toISOString();
- const r=db.prepare("INSERT INTO invites(code_hash,full_name,designation,contact,watermark_id,expires_at,referrer_user_id,card_level) VALUES(?,?,?,?,?,?,?,?)").run(hashValue(code),p.data.fullName,p.data.designation,p.data.contact,watermark,expires,req.user.sub,p.data.cardLevel||1);
- audit(req.user.sub,"INVITE_CREATED","INVITE",r.lastInsertRowid);res.status(201).json({inviteCode:code,watermarkId:watermark,expiresAt:expires,fullName:p.data.fullName,cardLevel:p.data.cardLevel||1,referralRecorded:true});
+ const r=await db.prepare("INSERT INTO invites(code_hash,full_name,designation,contact,watermark_id,expires_at,referrer_user_id,card_level) VALUES(?,?,?,?,?,?,?,?)").run(hashValue(code),p.data.fullName,p.data.designation,p.data.contact,watermark,expires,req.user.sub,p.data.cardLevel||1);
+ await audit(req.user.sub,"INVITE_CREATED","INVITE",r.lastInsertRowid);res.status(201).json({inviteCode:code,watermarkId:watermark,expiresAt:expires,fullName:p.data.fullName,cardLevel:p.data.cardLevel||1,referralRecorded:true});
 });
-app.get("/api/admin/members/search",auth(["ADMIN"]),(req,res)=>{
+app.get("/api/admin/members/search",auth(["ADMIN"]),async(req,res)=>{
  const q=String(req.query.q||"").trim().toLowerCase();
  if(q.length<2||q.length>120)return res.status(400).json({error:"Enter at least 2 characters to search members"});
  const pattern="%"+q+"%";
- const members=db.prepare(`
+ const members=await db.prepare(`
   SELECT u.id,u.full_name,u.designation,u.serial_id,u.watermark_id,u.coin_balance,u.status,u.card_level,u.referred_by_user_id,u.created_at,
    (SELECT COUNT(*) FROM access_logs a WHERE a.member_id=u.id) visits
   FROM users u
@@ -110,28 +124,28 @@ app.get("/api/admin/members/search",auth(["ADMIN"]),(req,res)=>{
  `).all(pattern,pattern,pattern,pattern);
  res.json({members});
 });
-app.get("/api/admin/overview",auth(["ADMIN"]),(req,res)=>{
+app.get("/api/admin/overview",auth(["ADMIN"]),async(req,res)=>{
  const stats={
-  members:db.prepare("SELECT COUNT(*) c FROM users WHERE role='MEMBER'").get().c,
-  branches:db.prepare("SELECT COUNT(*) c FROM branches WHERE active=1").get().c,
-  inside:db.prepare("SELECT COUNT(*) c FROM access_logs WHERE exit_at IS NULL").get().c,
-  coins:db.prepare("SELECT COALESCE(SUM(coin_balance),0) c FROM users WHERE role='MEMBER'").get().c
+  members:await db.prepare("SELECT COUNT(*) c FROM users WHERE role='MEMBER'").get().c,
+  branches:await db.prepare("SELECT COUNT(*) c FROM branches WHERE active=1").get().c,
+  inside:await db.prepare("SELECT COUNT(*) c FROM access_logs WHERE exit_at IS NULL").get().c,
+  coins:await db.prepare("SELECT COALESCE(SUM(coin_balance),0) c FROM users WHERE role='MEMBER'").get().c
  };
- const access=db.prepare("SELECT a.*,u.full_name member_name,b.club_name FROM access_logs a JOIN users u ON u.id=a.member_id JOIN branches b ON b.id=a.branch_id ORDER BY a.id DESC LIMIT 50").all();
+ const access=await db.prepare("SELECT a.*,u.full_name member_name,b.club_name FROM access_logs a JOIN users u ON u.id=a.member_id JOIN branches b ON b.id=a.branch_id ORDER BY a.id DESC LIMIT 50").all();
  res.json({stats,access});
 });
-app.get("/api/admin/dashboard",auth(["ADMIN"]),(req,res)=>{
+app.get("/api/admin/dashboard",auth(["ADMIN"]),async(req,res)=>{
  const stats={
-  members:db.prepare("SELECT COUNT(*) c FROM users WHERE role='MEMBER'").get().c,
-  activeMembers:db.prepare("SELECT COUNT(*) c FROM users WHERE role='MEMBER' AND coin_balance>=0").get().c,
-  branches:db.prepare("SELECT COUNT(*) c FROM branches WHERE active=1").get().c,
-  inside:db.prepare("SELECT COUNT(*) c FROM access_logs WHERE exit_at IS NULL").get().c,
-  coins:db.prepare("SELECT COALESCE(SUM(coin_balance),0) c FROM users WHERE role='MEMBER'").get().c,
-  pendingInvites:db.prepare("SELECT COUNT(*) c FROM invites WHERE redeemed_at IS NULL AND datetime(expires_at)>datetime('now')").get().c,
-  paymentPending:db.prepare("SELECT COUNT(*) c FROM payment_intents WHERE status='PENDING'").get().c,
-  paymentVolume:db.prepare("SELECT COALESCE(SUM(CASE WHEN status='CONFIRMED' THEN amount ELSE 0 END),0) c FROM payment_intents").get().c
+  members:await db.prepare("SELECT COUNT(*) c FROM users WHERE role='MEMBER'").get().c,
+  activeMembers:await db.prepare("SELECT COUNT(*) c FROM users WHERE role='MEMBER' AND coin_balance>=0").get().c,
+  branches:await db.prepare("SELECT COUNT(*) c FROM branches WHERE active=1").get().c,
+  inside:await db.prepare("SELECT COUNT(*) c FROM access_logs WHERE exit_at IS NULL").get().c,
+  coins:await db.prepare("SELECT COALESCE(SUM(coin_balance),0) c FROM users WHERE role='MEMBER'").get().c,
+  pendingInvites:await db.prepare("SELECT COUNT(*) c FROM invites WHERE redeemed_at IS NULL AND datetime(expires_at)>datetime('now')").get().c,
+  paymentPending:await db.prepare("SELECT COUNT(*) c FROM payment_intents WHERE status='PENDING'").get().c,
+  paymentVolume:await db.prepare("SELECT COALESCE(SUM(CASE WHEN status='CONFIRMED' THEN amount ELSE 0 END),0) c FROM payment_intents").get().c
  };
- const daily=db.prepare(`
+ const daily=await db.prepare(`
   SELECT date(created_at) day,
    COALESCE(SUM(CASE WHEN amount>0 THEN amount ELSE 0 END),0) credits,
    COALESCE(SUM(CASE WHEN amount<0 THEN -amount ELSE 0 END),0) debits,
@@ -140,30 +154,30 @@ app.get("/api/admin/dashboard",auth(["ADMIN"]),(req,res)=>{
   WHERE datetime(created_at)>=datetime('now','-13 days')
   GROUP BY date(created_at) ORDER BY day
  `).all();
- const branches=db.prepare(`
+ const branches=await db.prepare(`
   SELECT b.id,b.club_name,b.manager_name,b.active,b.parent_branch_id,b.hierarchy_level,
    (SELECT COUNT(*) FROM users u WHERE u.branch_id=b.id AND u.role='BRANCH_MANAGER') managers,
    (SELECT COUNT(*) FROM access_logs a WHERE a.branch_id=b.id AND date(a.entry_at)=date('now')) todayEntries,
    (SELECT COUNT(*) FROM access_logs a WHERE a.branch_id=b.id AND a.exit_at IS NULL) inside
   FROM branches b ORDER BY todayEntries DESC,b.id DESC
  `).all();
- const members=db.prepare(`
+ const members=await db.prepare(`
   SELECT u.id,u.full_name,u.designation,u.serial_id,u.watermark_id,u.coin_balance,u.status,u.card_level,u.referred_by_user_id,u.created_at,
    (SELECT COUNT(*) FROM access_logs a WHERE a.member_id=u.id) visits
   FROM users u WHERE u.role='MEMBER' ORDER BY u.created_at DESC LIMIT 30
  `).all();
- const payments=db.prepare(`
+ const payments=await db.prepare(`
   SELECT p.reference,p.amount,p.method,p.status,p.provider,p.created_at,u.full_name
   FROM payment_intents p JOIN users u ON u.id=p.member_id
   ORDER BY p.id DESC LIMIT 25
  `).all();
- const audit=db.prepare(`
+ const audit=await db.prepare(`
   SELECT a.action,a.entity_type,a.entity_id,a.created_at,
    COALESCE(u.full_name,u.email,'SYSTEM') actor
   FROM audit_logs a LEFT JOIN users u ON u.id=a.actor_user_id
   ORDER BY a.id DESC LIMIT 30
  `).all();
- const access=db.prepare(`
+ const access=await db.prepare(`
   SELECT a.id,a.entry_at,a.exit_at,u.full_name member_name,b.club_name,
    CASE WHEN a.exit_at IS NULL THEN 'INSIDE' ELSE 'EXITED' END status
   FROM access_logs a JOIN users u ON u.id=a.member_id JOIN branches b ON b.id=a.branch_id
@@ -179,76 +193,76 @@ app.get("/api/admin/dashboard",auth(["ADMIN"]),(req,res)=>{
  }
  res.json(payload);
 });
-app.post("/api/admin/members/:id/status",auth(["ADMIN"]),(req,res)=>{
+app.post("/api/admin/members/:id/status",auth(["ADMIN"]),async(req,res)=>{
  const p=z.object({status:z.enum(["ACTIVE","SUSPENDED"]),reason:z.string().min(3).max(300)}).safeParse(req.body);
  if(!p.success)return res.status(400).json({error:"Status and reason are required"});
- const u=db.prepare("SELECT id,full_name,status FROM users WHERE id=? AND role='MEMBER'").get(req.params.id);
+ const u=await db.prepare("SELECT id,full_name,status FROM users WHERE id=? AND role='MEMBER'").get(req.params.id);
  if(!u)return res.status(404).json({error:"Member not found"});
- db.prepare("UPDATE users SET status=? WHERE id=?").run(p.data.status,u.id);
- audit(req.user.sub,p.data.status==="SUSPENDED"?"MEMBER_SUSPENDED":"MEMBER_REACTIVATED","USER",u.id,{reason:p.data.reason});
+ await db.prepare("UPDATE users SET status=? WHERE id=?").run(p.data.status,u.id);
+ await audit(req.user.sub,p.data.status==="SUSPENDED"?"MEMBER_SUSPENDED":"MEMBER_REACTIVATED","USER",u.id,{reason:p.data.reason});
  res.json({ok:true,status:p.data.status});
 });
-app.post("/api/admin/members/:id/card-level",auth(["ADMIN"]),(req,res)=>{
+app.post("/api/admin/members/:id/card-level",auth(["ADMIN"]),async(req,res)=>{
  const p=z.object({level:z.number().int().min(1).max(10),reason:z.string().min(3).max(300)}).safeParse(req.body);
  if(!p.success)return res.status(400).json({error:"A valid VIP level and reason are required"});
- const member=db.prepare("SELECT id,full_name,card_level FROM users WHERE id=? AND role='MEMBER'").get(req.params.id);
+ const member=await db.prepare("SELECT id,full_name,card_level FROM users WHERE id=? AND role='MEMBER'").get(req.params.id);
  if(!member)return res.status(404).json({error:"Member not found"});
- db.prepare("UPDATE users SET card_level=? WHERE id=?").run(p.data.level,member.id);
- audit(req.user.sub,"MEMBERSHIP_LEVEL_ISSUED","USER",member.id,{from:member.card_level,to:p.data.level,reason:p.data.reason});
+ await db.prepare("UPDATE users SET card_level=? WHERE id=?").run(p.data.level,member.id);
+ await audit(req.user.sub,"MEMBERSHIP_LEVEL_ISSUED","USER",member.id,{from:member.card_level,to:p.data.level,reason:p.data.reason});
  res.json({ok:true,cardLevel:p.data.level,memberName:member.full_name});
 });
-app.post("/api/admin/members/:id/coin-adjustment",auth(["ADMIN"]),(req,res)=>res.status(410).json({error:"Manual coin balance adjustment is disabled. No internal balance represents stored value."}));
-app.post("/api/admin/branches/:id/status",auth(["ADMIN"]),(req,res)=>{
+app.post("/api/admin/members/:id/coin-adjustment",auth(["ADMIN"]),async(req,res)=>res.status(410).json({error:"Manual coin balance adjustment is disabled. No internal balance represents stored value."}));
+app.post("/api/admin/branches/:id/status",auth(["ADMIN"]),async(req,res)=>{
  const p=z.object({active:z.boolean(),reason:z.string().min(3).max(300)}).safeParse(req.body);
  if(!p.success)return res.status(400).json({error:"Active status and reason are required"});
- const b=db.prepare("SELECT id,club_name,active FROM branches WHERE id=?").get(req.params.id);
+ const b=await db.prepare("SELECT id,club_name,active FROM branches WHERE id=?").get(req.params.id);
  if(!b)return res.status(404).json({error:"Club not found"});
- db.prepare("UPDATE branches SET active=? WHERE id=?").run(p.data.active?1:0,b.id);
- audit(req.user.sub,p.data.active?"CLUB_REACTIVATED":"CLUB_SUSPENDED","BRANCH",b.id,{reason:p.data.reason});
+ await db.prepare("UPDATE branches SET active=? WHERE id=?").run(p.data.active,b.id);
+ await audit(req.user.sub,p.data.active?"CLUB_REACTIVATED":"CLUB_SUSPENDED","BRANCH",b.id,{reason:p.data.reason});
  res.json({ok:true,active:Boolean(p.data.active)});
 });
-app.post("/api/admin/branches",auth(["ADMIN"]),(req,res)=>{
+app.post("/api/admin/branches",auth(["ADMIN"]),async(req,res)=>{
  const p=branch.safeParse(req.body);if(!p.success)return res.status(400).json({error:"Invalid branch details"});
  try{
-  const parent=p.data.parentBranchId?db.prepare("SELECT id,hierarchy_level FROM branches WHERE id=? AND active=1").get(p.data.parentBranchId):null;
+  const parent=p.data.parentBranchId?await db.prepare("SELECT id,hierarchy_level FROM branches WHERE id=? AND active=1").get(p.data.parentBranchId):null;
   if(p.data.parentBranchId&&!parent)return res.status(404).json({error:"Parent branch not found"});
   const level=parent?parent.hierarchy_level-1:9;
   if(level<1)return res.status(400).json({error:"Maximum branch depth reached"});
-  const id=transaction(()=>{
-   const r=db.prepare("INSERT INTO branches(club_name,secret_location,manager_name,manager_contact,credential_hash,parent_branch_id,hierarchy_level) VALUES(?,?,?,?,?,?,?)").run(p.data.clubName,p.data.secretLocation,p.data.managerName,p.data.managerContact,hashPassword(p.data.password),parent?parent.id:null,level);
+  const id=await transaction(async()=>{
+   const r=await db.prepare("INSERT INTO branches(club_name,secret_location,manager_name,manager_contact,credential_hash,parent_branch_id,hierarchy_level) VALUES(?,?,?,?,?,?,?)").run(p.data.clubName,p.data.secretLocation,p.data.managerName,p.data.managerContact,hashPassword(p.data.password),parent?parent.id:null,level);
    const email="branch-"+r.lastInsertRowid+"@ghostclub.local";
-   db.prepare("INSERT INTO users(role,email,password_hash,full_name,designation,branch_id) VALUES('BRANCH_MANAGER',?,?,?,'Branch Manager',?)").run(email,hashPassword(p.data.password),p.data.managerName,r.lastInsertRowid);
-   audit(req.user.sub,"BRANCH_CREATED","BRANCH",r.lastInsertRowid,{parentBranchId:parent?parent.id:null,hierarchyLevel:level});
+   await db.prepare("INSERT INTO users(role,email,password_hash,full_name,designation,branch_id) VALUES('BRANCH_MANAGER',?,?,?,'Branch Manager',?)").run(email,hashPassword(p.data.password),p.data.managerName,r.lastInsertRowid);
+   await audit(req.user.sub,"BRANCH_CREATED","BRANCH",r.lastInsertRowid,{parentBranchId:parent?parent.id:null,hierarchyLevel:level});
    return r.lastInsertRowid;
   });
   res.status(201).json({branchId:id,hierarchyLevel:level,managerLogin:"branch-"+id+"@ghostclub.local",note:"Use manager contact + password at branch login."});
  }catch(e){res.status(409).json({error:String(e.message).includes("UNIQUE")?"Club name or manager contact already exists":"Branch creation failed"})}
 });
 
-app.get("/api/branch/dashboard",auth(["BRANCH_MANAGER"]),(req,res)=>{const b=db.prepare("SELECT id,club_name,parent_branch_id,hierarchy_level,active FROM branches WHERE id=?").get(req.user.branchId);if(!b)return res.status(404).json({error:"Branch not found"});const children=db.prepare("SELECT id,club_name,hierarchy_level,active FROM branches WHERE parent_branch_id=? ORDER BY club_name").all(b.id);const counts=db.prepare("SELECT COUNT(*) members FROM users WHERE role='MEMBER' AND branch_id=?").get(b.id);const activity=db.prepare("SELECT COUNT(*) entries FROM access_logs WHERE branch_id=? AND date(entry_at)=date('now')").get(b.id);res.json({branch:b,children,counts,activity})});
+app.get("/api/branch/dashboard",auth(["BRANCH_MANAGER"]),async(req,res)=>{const b=await db.prepare("SELECT id,club_name,parent_branch_id,hierarchy_level,active FROM branches WHERE id=?").get(req.user.branchId);if(!b)return res.status(404).json({error:"Branch not found"});const children=await db.prepare("SELECT id,club_name,hierarchy_level,active FROM branches WHERE parent_branch_id=? ORDER BY club_name").all(b.id);const counts=await db.prepare("SELECT COUNT(*) members FROM users WHERE role='MEMBER' AND branch_id=?").get(b.id);const activity=await db.prepare("SELECT COUNT(*) entries FROM access_logs WHERE branch_id=? AND date(entry_at)=date('now')").get(b.id);res.json({branch:b,children,counts,activity})});
 
-app.post("/api/branch/entry",auth(["BRANCH_MANAGER"]),(req,res)=>{
+app.post("/api/branch/entry",auth(["BRANCH_MANAGER"]),async(req,res)=>{
  const p=wm.safeParse(req.body);if(!p.success)return res.status(400).json({error:"Watermark ID required"});
- try{const out=transaction(()=>{const m=db.prepare("SELECT * FROM users WHERE role='MEMBER' AND status='ACTIVE' AND watermark_id=?").get(p.data.watermarkId);if(!m)throw Error("INVALID");if(db.prepare("SELECT id FROM access_logs WHERE member_id=? AND exit_at IS NULL").get(m.id))throw Error("INSIDE");const ref=randomCode("ACCESS");const row=db.prepare("INSERT INTO access_logs(member_id,branch_id,entry_reference) VALUES(?,?,?)").run(m.id,req.user.branchId,ref);audit(req.user.sub,"MEMBER_ENTRY","ACCESS_LOG",row.lastInsertRowid,{memberId:m.id,fee:0});return{member:safeUser(db.prepare("SELECT * FROM users WHERE id=?").get(m.id)),accessId:row.lastInsertRowid,fee:0}});res.json(out)}
+ try{const out=await transaction(async()=>{const m=await db.prepare("SELECT * FROM users WHERE role='MEMBER' AND status='ACTIVE' AND watermark_id=?").get(p.data.watermarkId);if(!m)throw Error("INVALID");if(await db.prepare("SELECT id FROM access_logs WHERE member_id=? AND exit_at IS NULL").get(m.id))throw Error("INSIDE");const ref=randomCode("ACCESS");const row=await db.prepare("INSERT INTO access_logs(member_id,branch_id,entry_reference) VALUES(?,?,?)").run(m.id,req.user.branchId,ref);await audit(req.user.sub,"MEMBER_ENTRY","ACCESS_LOG",row.lastInsertRowid,{memberId:m.id,fee:0});return{member:safeUser(await db.prepare("SELECT * FROM users WHERE id=?").get(m.id)),accessId:row.lastInsertRowid,fee:0}});res.json(out)}
  catch(e){const map={INVALID:[404,"Watermark not recognized"],INSIDE:[409,"Member is already inside"]};const x=map[e.message]||[500,"Entry verification failed"];res.status(x[0]).json({error:x[1]})}
 });
-app.post("/api/branch/exit",auth(["BRANCH_MANAGER"]),(req,res)=>{
+app.post("/api/branch/exit",auth(["BRANCH_MANAGER"]),async(req,res)=>{
  const p=wm.safeParse(req.body);if(!p.success)return res.status(400).json({error:"Watermark ID required"});
- const a=db.prepare("SELECT a.* FROM access_logs a JOIN users u ON u.id=a.member_id WHERE a.branch_id=? AND u.watermark_id=? AND a.exit_at IS NULL ORDER BY a.id DESC LIMIT 1").get(req.user.branchId,p.data.watermarkId);
- if(!a)return res.status(404).json({error:"No active visit found at this branch"});db.prepare("UPDATE access_logs SET exit_at=datetime('now') WHERE id=?").run(a.id);audit(req.user.sub,"MEMBER_EXIT","ACCESS_LOG",a.id);res.json({message:"Exit recorded",exitAt:nowIso()});
+ const a=await db.prepare("SELECT a.* FROM access_logs a JOIN users u ON u.id=a.member_id WHERE a.branch_id=? AND u.watermark_id=? AND a.exit_at IS NULL ORDER BY a.id DESC LIMIT 1").get(req.user.branchId,p.data.watermarkId);
+ if(!a)return res.status(404).json({error:"No active visit found at this branch"});await db.prepare("UPDATE access_logs SET exit_at=datetime('now') WHERE id=?").run(a.id);await audit(req.user.sub,"MEMBER_EXIT","ACCESS_LOG",a.id);res.json({message:"Exit recorded",exitAt:nowIso()});
 });
-app.post("/api/branch/pos",auth(["BRANCH_MANAGER"]),(req,res)=>res.status(410).json({error:"Legacy coin POS is disabled. Merchant checkout requires an authorised issuer."}));
-app.post("/api/branch/cash-topup",auth(["BRANCH_MANAGER"]),(req,res)=>res.status(410).json({error:"Cash-to-coin top-up is disabled. No cash desk coin issuance is permitted."}));
-app.get("/api/member/wallet",auth(["MEMBER"]),(req,res)=>res.status(410).json({error:"Legacy internal coin balances are not a payment wallet. Issuer integration is pending."}));
-app.get("/api/member/card",auth(["MEMBER"]),(req,res)=>{const u=db.prepare("SELECT * FROM users WHERE id=?").get(req.user.sub);res.json({memberName:u.full_name,designation:u.designation,serialId:u.serial_id,watermarkId:u.watermark_id,cardLevel:u.card_level||1,cardStatus:u.status||"ACTIVE"})});
+app.post("/api/branch/pos",auth(["BRANCH_MANAGER"]),async(req,res)=>res.status(410).json({error:"Legacy coin POS is disabled. Merchant checkout requires an authorised issuer."}));
+app.post("/api/branch/cash-topup",auth(["BRANCH_MANAGER"]),async(req,res)=>res.status(410).json({error:"Cash-to-coin top-up is disabled. No cash desk coin issuance is permitted."}));
+app.get("/api/member/wallet",auth(["MEMBER"]),async(req,res)=>res.status(410).json({error:"Legacy internal coin balances are not a payment wallet. Issuer integration is pending."}));
+app.get("/api/member/card",auth(["MEMBER"]),async(req,res)=>{const u=await db.prepare("SELECT * FROM users WHERE id=?").get(req.user.sub);res.json({memberName:u.full_name,designation:u.designation,serialId:u.serial_id,watermarkId:u.watermark_id,cardLevel:u.card_level||1,cardStatus:u.status||"ACTIVE"})});
 const paymentIntentSchema=z.object({amount:z.number().int().positive().max(100000),method:z.enum(["UPI","CARD","NETBANKING","USDT"]),idempotencyKey:z.string().min(16).max(100)});
 const PAYMENT_HMAC=process.env.PAYMENT_HMAC_SECRET||"dev-only-change-me";
 function paymentSignature(body){return crypto.createHmac("sha256",PAYMENT_HMAC).update(body).digest("hex")}
-app.post("/api/member/payment-intent",auth(["MEMBER"]),(req,res)=>res.status(410).json({error:"Legacy payment intent is disabled. No funds or coins can be purchased through this endpoint."}));
-app.post("/api/payments/sandbox/confirm",auth(["ADMIN"]),(req,res)=>res.status(410).json({error:"Legacy sandbox confirmation is disabled. It cannot credit member balances."}));
-app.post("/api/assets",auth(["ADMIN","MEMBER"]),(req,res)=>res.status(410).json({error:"Member card assets are locked to the official tier templates."}));
-app.get("/api/member/assets",auth(["MEMBER","ADMIN"]),(req,res)=>res.status(410).json({error:"Card customization is disabled. Official card tiers use fixed templates."}));
-app.put("/api/member/assets",auth(["MEMBER","ADMIN"]),(req,res)=>res.status(410).json({error:"Card customization is disabled. Official card tiers use fixed templates."}));
+app.post("/api/member/payment-intent",auth(["MEMBER"]),async(req,res)=>res.status(410).json({error:"Legacy payment intent is disabled. No funds or coins can be purchased through this endpoint."}));
+app.post("/api/payments/sandbox/confirm",auth(["ADMIN"]),async(req,res)=>res.status(410).json({error:"Legacy sandbox confirmation is disabled. It cannot credit member balances."}));
+app.post("/api/assets",auth(["ADMIN","MEMBER"]),async(req,res)=>res.status(410).json({error:"Member card assets are locked to the official tier templates."}));
+app.get("/api/member/assets",auth(["MEMBER","ADMIN"]),async(req,res)=>res.status(410).json({error:"Card customization is disabled. Official card tiers use fixed templates."}));
+app.put("/api/member/assets",auth(["MEMBER","ADMIN"]),async(req,res)=>res.status(410).json({error:"Card customization is disabled. Official card tiers use fixed templates."}));
 app.use("/uploads",express.static(uploadDir,{maxAge:"1h"}));
 app.use((req,res,next)=>{if(req.method==="GET"&&req.accepts("html"))return res.sendFile(path.join(publicDir,"index.html"));next()});
 app.use((err,req,res,next)=>{console.error(err);res.status(500).json({error:"Internal server error"})});
