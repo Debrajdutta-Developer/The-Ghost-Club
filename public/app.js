@@ -20,7 +20,14 @@ async function api(path,opts={}){opts.headers={...(opts.body&&typeof opts.body==
  }const d=await r.json().catch(()=>({}));if(!r.ok){const error=Error(d.error||"Request failed");error.status=r.status;throw error}return d}
 async function login(e,type){e.preventDefault();$("#status").textContent="Authenticating…";try{const d=await api(type==="admin"?"/api/auth/admin-login":"/api/auth/member-login",{method:"POST",body:JSON.stringify({email:$("#email").value,password:$("#password").value})});setSession(d);closeModal();await renderDashboard()}catch(err){const status=$("#status");if(status)status.textContent=err.message;else alert("Sign-in succeeded, but the portal could not load: "+err.message)}}
 function setSession(d){token=d.token;role=d.user.role;currentUser=d.user;localStorage.setItem("ghost_token",token);localStorage.setItem("ghost_role",role)}
-function showRegister(){openModal(`<div class="form"><p class="eyebrow">INVITE REDEMPTION</p><h2>Become a Member</h2><p>Only an active, single-use invitation can create a membership.</p><form data-submit="registerMember"><label>Invite code</label><input id="invite" required><label>Email</label><input id="regEmail" type="email" required><label>Phone</label><input id="phone" required><label>Password</label><input id="regPass" type="password" minlength="8" required><button class="gold-btn">Redeem invitation</button></form><div id="status"></div></div>`)}
+async function showRegister(token=""){
+ let inviteEmail="",inviteName="";
+ if(token){
+  const invitation=await api("/api/invites/validate?token="+encodeURIComponent(token));
+  inviteEmail=invitation.email;inviteName=invitation.fullName;
+ }
+ openModal(`<div class="form"><p class="eyebrow">INVITE REDEMPTION</p><h2>Become a Member</h2><p>${token?"Official invitation for "+escapeHtml(inviteName)+". The registered email is locked to this invitation.":"Only an active, single-use invitation can create a membership."}</p><form data-submit="registerMember"><label>Invitation token</label><input id="invite" value="${escapeHtml(token)}" ${token?"type=\"hidden\"":"required"}><label>Email</label><input id="regEmail" type="email" value="${escapeHtml(inviteEmail)}" ${token?"readonly":""} required><label>Phone</label><input id="phone" required><label>Create password</label><input id="regPass" type="password" minlength="8" required><button class="gold-btn">Complete registration</button></form><div id="status"></div></div>`);
+}
 async function registerMember(e){e.preventDefault();const status=$("#status");if(status)status.textContent="Validating invitation…";let d;try{d=await api("/api/auth/member-register",{method:"POST",body:JSON.stringify({inviteCode:$("#invite").value,email:$("#regEmail").value,phone:$("#phone").value,password:$("#regPass").value})})}catch(err){if(status)status.textContent=err.status===409?"This email already has a member account. Sign in with that account; an invite cannot create a duplicate account.":err.message;return}setSession(d);closeModal();try{await renderDashboard()}catch(err){alert("Registration completed, but the member dashboard could not load: "+err.message)}}
 function ensureAdminButton(){
  if(!currentUser||role!=="ADMIN")return;
@@ -95,7 +102,7 @@ async function renderAdmin(root){
  };
  adminState={members:d.members,recentMembers:d.members,branches:d.branches,payments:d.payments,audit:d.audit,access:d.access};
  root.innerHTML=shell("Super Admin",`
- <div class="admin-toolbar"><div><p class="muted">Command Center · live operational overview</p></div><div class="admin-toolbar-actions"><button class="ghost-btn" data-action="refreshAdmin">↻ Refresh</button><button class="ghost-btn" data-action="exportAdmin">⇩ Export CSV</button><button class="gold-btn" data-action="adminQuickInvite">+ Invite member</button></div></div>
+ <div class="admin-toolbar"><div><p class="muted">Command Center · live operational overview</p></div><div class="admin-toolbar-actions"><button class="ghost-btn" data-action="refreshAdmin">↻ Refresh</button><button class="ghost-btn" data-action="exportAdmin">⇩ Export CSV</button><button class="ghost-btn" data-action="connectGmail">Connect company Gmail</button><button class="gold-btn" data-action="adminQuickInvite">+ Invite member</button></div></div>
  <div class="stats admin-stats">
   <div class="stat"><span>Members</span><b>${adminNum(d.stats.members??0)}</b><small>${adminNum(d.stats.pendingInvites??0)} pending invites</small></div>
   <div class="stat"><span>Active Clubs</span><b>${adminNum(d.stats.branches??0)}</b><small>Live branch network</small></div>
@@ -124,10 +131,10 @@ async function renderAdmin(root){
  <div id="admin-tab-payments" class="admin-tab-panel"><div class="panel"><div class="section-title-row"><div><p class="eyebrow">PAYMENT MONITOR</p><h3>Payment intents</h3></div><span class="status-pill pending">${adminNum(d.stats.paymentPending)} pending</span></div><div class="table-wrap"><table class="data-table"><thead><tr><th>Reference</th><th>Member</th><th>Method</th><th>Amount</th><th>Status</th><th>Created</th></tr></thead><tbody>${adminTableRows(d.payments,"payments")}</tbody></table></div></div></div>
  <div id="admin-tab-audit" class="admin-tab-panel"><div class="panel"><p class="eyebrow">SECURITY TRAIL</p><h3>Recent audit events</h3><div class="table-wrap"><table class="data-table"><thead><tr><th>Time</th><th>Action</th><th>Entity</th><th>Actor</th></tr></thead><tbody>${adminTableRows(d.audit,"audit")}</tbody></table></div></div></div>
  <div class="panel-grid admin-actions-grid">
-  <div class="panel"><p class="eyebrow">MEMBERSHIP</p><h3>Generate invite</h3><form class="form" data-submit="createInvite"><input id="invName" placeholder="Full name" required><input id="invDesig" placeholder="Designation / rank" required><input id="invContact" placeholder="Phone / email" required><select id="invCardLevel"><option value="1">Level 1 · Slate</option><option value="2">Level 2 · Silver</option><option value="3">Level 3 · Titanium</option><option value="4">Level 4 · Gold</option><option value="5">Level 5 · Platinum</option><option value="6">Level 6 · Sapphire</option><option value="7">Level 7 · Emerald</option><option value="8">Level 8 · Diamond</option><option value="9">Level 9 · Obsidian</option><option value="10">Level 10 · Sovereign</option></select><button class="gold-btn">Generate single-use code</button></form><div id="inviteOut"></div></div>
+  <div class="panel"><p class="eyebrow">MEMBERSHIP</p><h3>Generate invite</h3><form class="form" data-submit="createInvite"><input id="invName" placeholder="Full name" required><input id="invDesig" placeholder="Designation / rank" required><input id="invEmail" type="email" placeholder="Recipient email address" required><select id="invCardLevel"><option value="1">Level 1 · Slate</option><option value="2">Level 2 · Silver</option><option value="3">Level 3 · Titanium</option><option value="4">Level 4 · Gold</option><option value="5">Level 5 · Platinum</option><option value="6">Level 6 · Sapphire</option><option value="7">Level 7 · Emerald</option><option value="8">Level 8 · Diamond</option><option value="9">Level 9 · Obsidian</option><option value="10">Level 10 · Sovereign</option></select><button class="gold-btn">Send official email invitation</button></form><div id="inviteOut"></div></div>
   <div class="panel"><p class="eyebrow">CLUB NETWORK</p><h3>Register club</h3><form class="form" data-submit="createBranch"><input id="clubName" placeholder="Club name" required><input id="location" placeholder="Secret location" required><input id="mgrName" placeholder="Manager name" required><input id="mgrContact" placeholder="Manager contact" required><select id="parentBranch"><option value="">Main Branch · Level 9</option>${d.branches.map(x=>'<option value="'+x.id+'">'+escapeHtml(x.club_name)+' · Level '+Number(x.hierarchy_level||9)+'</option>').join("")}</select><input id="mgrPass" type="password" minlength="8" placeholder="Manager password" required><button class="gold-btn">Register branch</button></form><div id="branchOut"></div></div>
  </div>
- <div id="admin-member-drawer" class="admin-drawer" aria-hidden="true"></div>`);
+ <div class="panel" style="margin-top:18px" id="admin-invites-panel"><p class="eyebrow">INVITATION CONTROL</p><h3>Recent invitations</h3><div class="table-wrap"><table class="data-table"><thead><tr><th>Recipient</th><th>Member</th><th>Status</th><th>Expires</th><th>Action</th></tr></thead><tbody id="adminInvitesBody"><tr><td colspan="5">Loading invitations…</td></tr></tbody></table></div></div><div id="admin-member-drawer" class="admin-drawer" aria-hidden="true"></div>`);\n loadAdminInvites().catch(err=>console.error("Invitation list unavailable:",err));
 }
 function switchAdminTab(name){
  document.querySelectorAll(".admin-tab").forEach(b=>b.classList.toggle("active",b.dataset.adminTab===name));
@@ -170,8 +177,30 @@ function exportAdminCsv(){
  const csv=[header,...rows.map(x=>[x.full_name,x.designation,x.serial_id,x.watermark_id,x.coin_balance,x.visits,x.created_at])].map(r=>r.map(v=>`"${String(v??"").replace(/"/g,'""')}"`).join(",")).join("\n");
  const blob=new Blob([csv],{type:"text/csv;charset=utf-8"}),url=URL.createObjectURL(blob),a=document.createElement("a"); a.href=url;a.download="the-ghost-club-members.csv";document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);
 }
-async function createInvite(e){e.preventDefault();try{const d=await api("/api/admin/invites",{method:"POST",body:JSON.stringify({fullName:$("#invName").value,designation:$("#invDesig").value,contact:$("#invContact").value,cardLevel:Number($("#invCardLevel").value)})});$("#inviteOut").innerHTML=`<div class="status">Code: <b>${d.inviteCode}</b><br>Watermark: <b>${d.watermarkId}</b><br>VIP Level: ${d.cardLevel}/10<br>Referral source: Super Admin<br>Expires: ${d.expiresAt}</div>`}catch(err){$("#inviteOut").textContent=err.message}}
-async function createBranch(e){e.preventDefault();try{const d=await api("/api/admin/branches",{method:"POST",body:JSON.stringify({clubName:$("#clubName").value,secretLocation:$("#location").value,managerName:$("#mgrName").value,managerContact:$("#mgrContact").value,password:$("#mgrPass").value,parentBranchId:$("#parentBranch").value?Number($("#parentBranch").value):null})});$("#branchOut").innerHTML=`<div class="status">Branch ${d.branchId} created.<br>Manager login: ${d.managerLogin}</div>`}catch(err){$("#branchOut").textContent=err.message}}
+async function createInvite(e){
+ e.preventDefault();const out=$("#inviteOut");out.textContent="Sending secure invitation…";
+ try{
+  const d=await api("/api/admin/invites",{method:"POST",body:JSON.stringify({fullName:$("#invName").value,designation:$("#invDesig").value,email:$("#invEmail").value,cardLevel:Number($("#invCardLevel").value)})});
+  out.innerHTML=`<div class="status">Official invitation sent to <b>${escapeHtml(d.recipient)}</b>.<br>Delivery: <b>${escapeHtml(d.deliveryStatus)}</b><br>Watermark: <b>${escapeHtml(d.watermarkId)}</b><br>VIP Level: ${d.cardLevel}/10<br>Expires: ${adminDate(d.expiresAt)}</div>`;
+  e.target.reset();await loadAdminInvites();
+ }catch(err){out.textContent=err.message}
+}
+async function loadAdminInvites(){
+ const body=document.getElementById("adminInvitesBody");if(!body)return;
+ const data=await api("/api/admin/invites");
+ const rows=Array.isArray(data.invites)?data.invites:[];
+ body.innerHTML=rows.length?rows.map(x=>{
+  const status=String(x.delivery_status||"PENDING");
+  const canRevoke=!x.redeemed_at&&!x.revoked_at&&new Date(x.expires_at).getTime()>Date.now();
+  return `<tr><td>${escapeHtml(x.invite_email||"Legacy code")}</td><td>${escapeHtml(x.full_name)}</td><td><span class="status-pill ${status.toLowerCase()}">${escapeHtml(status)}</span></td><td>${adminDate(x.expires_at)}</td><td>${canRevoke?`<button class="ghost-btn" data-action="revokeInvite" data-invite-id="${escapeHtml(x.id)}">Revoke</button>`:"—"}</td></tr>`;
+ }).join(""):'<tr><td colspan="5" class="empty-state">No invitations yet.</td></tr>';
+}
+async function revokeInvite(id){
+ if(!window.confirm("Revoke this invitation? Its link will stop working."))return;
+ await api("/api/admin/invites/"+encodeURIComponent(id)+"/revoke",{method:"POST",body:"{}"});
+ await loadAdminInvites();
+}
+async async function connectCompanyGmail(){const d=await api("/api/admin/gmail/connect",{method:"POST",body:"{}"});if(!d.authorizationUrl)throw Error("Gmail authorization URL was not returned.");location.href=d.authorizationUrl;}\nfunction createBranch(e){e.preventDefault();try{const d=await api("/api/admin/branches",{method:"POST",body:JSON.stringify({clubName:$("#clubName").value,secretLocation:$("#location").value,managerName:$("#mgrName").value,managerContact:$("#mgrContact").value,password:$("#mgrPass").value,parentBranchId:$("#parentBranch").value?Number($("#parentBranch").value):null})});$("#branchOut").innerHTML=`<div class="status">Branch ${d.branchId} created.<br>Manager login: ${d.managerLogin}</div>`}catch(err){$("#branchOut").textContent=err.message}}
 async function renderMember(root){
  const c=await api("/api/member/card");
  root.innerHTML=shell("Member Dashboard",`
@@ -254,7 +283,7 @@ document.addEventListener("click", (event) => {
   case "issueCardLevel": issueCardLevel(el.dataset.memberId).catch(err=>alert(err.message)); break;
   case "coinAdjust": coinAdjust(el.dataset.memberId).catch(err=>alert(err.message)); break;
   case "branchStatus": branchStatus(el.dataset.branchId,el.dataset.active==="true").catch(err=>alert(err.message)); break;
-  case "adminQuickInvite": document.getElementById("invName")?.focus(); document.getElementById("admin-tab-overview")?.scrollIntoView({behavior:"smooth",block:"start"}); break;
+  case "adminQuickInvite": document.getElementById("invName")?.focus(); document.getElementById("admin-tab-overview")?.scrollIntoView({behavior:"smooth",block:"start"}); break;\n  case "connectGmail": connectCompanyGmail().catch(err=>alert(err.message)); break;\n  case "revokeInvite": revokeInvite(el.dataset.inviteId).catch(err=>alert(err.message)); break;
  }
 });
 document.addEventListener("click", (event) => {
