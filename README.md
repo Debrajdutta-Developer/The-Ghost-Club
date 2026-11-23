@@ -31,6 +31,12 @@ Required production variables:
 
 Never commit connection strings or secrets.
 
+## Existing SQLite data: cutover warning
+
+Migration 001 creates a fresh PostgreSQL schema. It does **not** export or import records from the currently deployed SQLite database. Do not point the live Render service at a new Neon database or merge/deploy this runtime cutover until a verified SQLite backup/export, a tested import for all required tables, and post-import row-count and login checks are complete. Existing member accounts, invites, branches, sessions and audit history must not be assumed to exist in Neon.
+
+The current CI test validates the PostgreSQL schema and invite-row locking against a disposable CI PostgreSQL service. It does not validate a production SQLite-to-Neon data transfer or the live Neon/Render environment.
+
 ## Roles
 
 - `ADMIN`: invite generation, member/branch oversight and audit records.
