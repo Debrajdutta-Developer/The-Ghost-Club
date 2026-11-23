@@ -22,14 +22,14 @@ try {
   await client.connect();
   await client.query("SELECT pg_advisory_lock(hashtext($1))", ["the-ghost-club-schema"]);
   await client.query(`
-    CREATE TABLE IF NOT EXISTS schema_migrations (
+    CREATE TABLE IF NOT EXISTS ghost_club_schema_migrations (
       migration_id TEXT PRIMARY KEY,
       applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `);
 
   const existing = await client.query(
-    "SELECT migration_id FROM schema_migrations WHERE migration_id = $1",
+    "SELECT migration_id FROM ghost_club_schema_migrations WHERE migration_id = $1",
     [migrationId],
   );
   if (existing.rowCount > 0) {
@@ -38,7 +38,7 @@ try {
     const sql = await fs.readFile(migrationPath, "utf8");
     await client.query(sql);
     await client.query(
-      "INSERT INTO schema_migrations(migration_id) VALUES($1)",
+      "INSERT INTO ghost_club_schema_migrations(migration_id) VALUES($1)",
       [migrationId],
     );
     console.log(`[migrate] Applied ${migrationId} successfully.`);
