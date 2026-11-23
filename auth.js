@@ -60,7 +60,7 @@ export function auth(roles = []) {
     if (!token) return res.status(401).json({ error: "Authentication required" });
 
     try {
-      const payload = jwt.verify(token, secret, { ...jwtOptions });
+      const payload = jwt.verify(token, secret, { issuer, algorithms: ["HS256"] });
       if (
         typeof payload.sub !== "string" ||
         typeof payload.sid !== "string" ||
