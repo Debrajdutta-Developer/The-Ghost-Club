@@ -139,7 +139,7 @@ app.get("/api/integrations/gmail/callback",async(req,res)=>{
  }
 });
 app.get("/api/admin/invites",auth(["ADMIN"]),async(req,res)=>{
- const invites=await db.prepare("SELECT id,full_name,designation,invite_email,delivery_status,expires_at,sent_at,redeemed_at,revoked_at,created_at FROM invites ORDER BY id DESC LIMIT 100").all();
+ const invites=await db.prepare("SELECT id,full_name,designation,invite_email,CASE WHEN redeemed_at IS NOT NULL THEN 'REDEEMED' WHEN revoked_at IS NOT NULL THEN 'REVOKED' WHEN expires_at<=NOW() THEN 'EXPIRED' ELSE delivery_status END AS delivery_status,expires_at,sent_at,redeemed_at,revoked_at,created_at FROM invites ORDER BY id DESC LIMIT 100").all();
  res.json({invites});
 });
 app.post("/api/admin/invites",auth(["ADMIN"]),async(req,res)=>{
