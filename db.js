@@ -16,6 +16,7 @@ function normalizeSql(sql){
  out=out.replace(/datetime\('now','-13 days'\)/gi,"NOW() - INTERVAL '13 days'");
  out=out.replace(/datetime\(([^()]+)\)/gi,"$1");
  out=out.replace(/date\('now'\)/gi,"CURRENT_DATE");
+ out=out.replace(/date\(([^()]+)\)/gi,"DATE($1)");
  out=out.replace(/\bactive=1\b/gi,"active=TRUE").replace(/\bactive=0\b/gi,"active=FALSE");
  let n=0; return out.replace(/\?/g,()=>"$"+(++n));
 }
