@@ -18,12 +18,8 @@ services:
       - key: ADMIN_PASSWORD
         sync: false
       - key: PAYMENT_MODE
-        value: production
-      - key: PAYMENT_HMAC_SECRET
-        generateValue: true
+        value: disabled
       - key: DATABASE_URL
         sync: false
       - key: DATABASE_URL_UNPOOLED
         sync: false
-      - key: UPLOAD_DIR
-        value: /var/data/uploads
