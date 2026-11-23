@@ -33,6 +33,8 @@ jobs:
           package-manager-cache: false
       - run: npm install --no-audit --no-fund
       - run: node --check server.js
+      - run: node --check mailer.js
+      - run: node --check public/app.js
       - run: node --check db.js
       - run: node --check auth.js
       - run: node --check scripts/seed.js
