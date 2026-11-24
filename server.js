@@ -320,6 +320,7 @@ app.get("/api/admin/dashboard",auth(["ADMIN"]),async(req,res)=>{
   });
   return res.status(500).json({error:"Admin dashboard data is temporarily unavailable",code:"ADMIN_DASHBOARD_CONTRACT_ERROR"});
  }
+ console.info("[admin-dashboard] metrics",{stats,membersReturned:members.length,branchesReturned:branches.length,auditReturned:audit.length,accessReturned:access.length});
  res.json(payload);
 });
 app.post("/api/admin/members/:id/status",auth(["ADMIN"]),async(req,res)=>{
