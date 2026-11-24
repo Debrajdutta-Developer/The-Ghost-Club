@@ -103,7 +103,7 @@ async function renderAdmin(root){
  };
  adminState={members:d.members,recentMembers:d.members,branches:d.branches,payments:d.payments,audit:d.audit,access:d.access};
  root.innerHTML=shell("Super Admin",`
- <div class="admin-toolbar"><div><p class="muted">Command Center · live operational overview</p></div><div class="admin-toolbar-actions"><button class="ghost-btn" data-action="refreshAdmin">↻ Refresh</button><button class="ghost-btn" data-action="exportAdmin">⇩ Export CSV</button><button class="ghost-btn" data-action="connectGmail">Connect company Gmail</button><button class="gold-btn" data-action="adminQuickInvite">+ Invite member</button></div></div>
+ <div class="admin-toolbar"><div><p class="muted">Command Center · live operational overview</p></div><div class="admin-toolbar-actions"><button class="ghost-btn" data-action="refreshAdmin">↻ Refresh</button><button class="ghost-btn" data-action="exportAdmin">⇩ Export CSV</button><button class="ghost-btn" data-action="connectGmail">Connect company Gmail</button><button class="ghost-btn" data-action="connectDrive">Connect Google Drive</button><button class="gold-btn" data-action="adminQuickInvite">+ Invite member</button></div></div>
  <div class="stats admin-stats">
   <div class="stat"><span>Members</span><b>${adminNum(d.stats.members??0)}</b><small>${adminNum(d.stats.pendingInvites??0)} pending invites</small></div>
   <div class="stat"><span>Active Clubs</span><b>${adminNum(d.stats.branches??0)}</b><small>Live branch network</small></div>
@@ -138,6 +138,7 @@ async function renderAdmin(root){
  <div class="panel" style="margin-top:18px" id="admin-invites-panel"><p class="eyebrow">INVITATION CONTROL</p><h3>Recent invitations</h3><div class="table-wrap"><table class="data-table"><thead><tr><th>Recipient</th><th>Member</th><th>Status</th><th>Expires</th><th>Action</th></tr></thead><tbody id="adminInvitesBody"><tr><td colspan="5">Loading invitations…</td></tr></tbody></table></div></div><div id="admin-member-drawer" class="admin-drawer" aria-hidden="true"></div>`);
  loadAdminInvites().catch(err=>console.error("Invitation list unavailable:",err));
  loadGmailStatus().catch(err=>console.error("Gmail status unavailable:",err));
+ loadDriveStatus().catch(err=>console.error("Google Drive status unavailable:",err));
 }
 function switchAdminTab(name){
  document.querySelectorAll(".admin-tab").forEach(b=>b.classList.toggle("active",b.dataset.adminTab===name));
@@ -205,6 +206,8 @@ async function revokeInvite(id){
 }
 async function loadGmailStatus(){const status=await api("/api/admin/gmail/status");const button=document.querySelector("[data-action=connectGmail]");if(button){button.textContent=status.connected?"Company Gmail connected":"Connect company Gmail";button.title=status.connected?("Sender: "+status.email):"Authorize the company sender account";}}
 async function connectCompanyGmail(){const d=await api("/api/admin/gmail/connect",{method:"POST",body:"{}"});if(!d.authorizationUrl)throw Error("Gmail authorization URL was not returned.");location.href=d.authorizationUrl;}
+async function loadDriveStatus(){const status=await api("/api/admin/google-drive/status");const button=document.querySelector("[data-action=connectDrive]");if(button){button.textContent=status.connected?"Google Drive connected":"Connect Google Drive";button.title=status.connected?("Account: "+status.email):"Authorize the club Drive account";}}
+async function connectCompanyDrive(){const d=await api("/api/admin/google-drive/connect",{method:"POST",body:"{}"});if(!d.authorizationUrl)throw Error("Google Drive authorization URL was not returned.");location.href=d.authorizationUrl;}
 async function createBranch(e){e.preventDefault();try{const d=await api("/api/admin/branches",{method:"POST",body:JSON.stringify({clubName:$("#clubName").value,secretLocation:$("#location").value,managerName:$("#mgrName").value,managerContact:$("#mgrContact").value,password:$("#mgrPass").value,parentBranchId:$("#parentBranch").value?Number($("#parentBranch").value):null})});$("#branchOut").innerHTML=`<div class="status">Branch ${d.branchId} created.<br>Manager login: ${d.managerLogin}</div>`}catch(err){$("#branchOut").textContent=err.message}}
 async function renderMember(root){
  const c=await api("/api/member/card");
@@ -299,6 +302,7 @@ document.addEventListener("click", (event) => {
   case "branchStatus": branchStatus(el.dataset.branchId,el.dataset.active==="true").catch(err=>alert(err.message)); break;
   case "adminQuickInvite": document.getElementById("invName")?.focus(); document.getElementById("admin-tab-overview")?.scrollIntoView({behavior:"smooth",block:"start"}); break;
   case "connectGmail": connectCompanyGmail().catch(err=>alert(err.message)); break;
+  case "connectDrive": connectCompanyDrive().catch(err=>alert(err.message)); break;
   case "revokeInvite": revokeInvite(el.dataset.inviteId).catch(err=>alert(err.message)); break;
  }
 });
