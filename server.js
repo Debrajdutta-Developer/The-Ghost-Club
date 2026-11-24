@@ -232,23 +232,23 @@ app.get("/api/admin/dashboard",auth(["ADMIN"]),async(req,res)=>{
   branches:await db.prepare("SELECT COUNT(*) c FROM branches WHERE active=1").get().c,
   inside:await db.prepare("SELECT COUNT(*) c FROM access_logs WHERE exit_at IS NULL").get().c,
   coins:await db.prepare("SELECT COALESCE(SUM(coin_balance),0) c FROM users WHERE role='MEMBER'").get().c,
-  pendingInvites:await db.prepare("SELECT COUNT(*) c FROM invites WHERE redeemed_at IS NULL AND datetime(expires_at)>datetime('now')").get().c,
+  pendingInvites:await db.prepare("SELECT COUNT(*) c FROM invites WHERE redeemed_at IS NULL AND expires_at>NOW()").get().c,
   paymentPending:await db.prepare("SELECT COUNT(*) c FROM payment_intents WHERE status='PENDING'").get().c,
   paymentVolume:await db.prepare("SELECT COALESCE(SUM(CASE WHEN status='CONFIRMED' THEN amount ELSE 0 END),0) c FROM payment_intents").get().c
  };
  const daily=await db.prepare(`
-  SELECT date(created_at) day,
+  SELECT created_at::date AS day,
    COALESCE(SUM(CASE WHEN amount>0 THEN amount ELSE 0 END),0) credits,
    COALESCE(SUM(CASE WHEN amount<0 THEN -amount ELSE 0 END),0) debits,
    COUNT(*) transactions
   FROM wallet_transactions
-  WHERE datetime(created_at)>=datetime('now','-13 days')
-  GROUP BY date(created_at) ORDER BY day
+  WHERE created_at>=NOW()-INTERVAL '13 days'
+  GROUP BY created_at::date ORDER BY day
  `).all();
  const branches=await db.prepare(`
   SELECT b.id,b.club_name,b.manager_name,b.active,b.parent_branch_id,b.hierarchy_level,
    (SELECT COUNT(*) FROM users u WHERE u.branch_id=b.id AND u.role='BRANCH_MANAGER') managers,
-   (SELECT COUNT(*) FROM access_logs a WHERE a.branch_id=b.id AND date(a.entry_at)=date('now')) todayEntries,
+   (SELECT COUNT(*) FROM access_logs a WHERE a.branch_id=b.id AND a.entry_at::date=CURRENT_DATE) todayEntries,
    (SELECT COUNT(*) FROM access_logs a WHERE a.branch_id=b.id AND a.exit_at IS NULL) inside
   FROM branches b ORDER BY todayEntries DESC,b.id DESC
  `).all();
@@ -330,7 +330,7 @@ app.post("/api/admin/branches",auth(["ADMIN"]),async(req,res)=>{
  }catch(e){res.status(409).json({error:String(e.message).includes("UNIQUE")?"Club name or manager contact already exists":"Branch creation failed"})}
 });
 
-app.get("/api/branch/dashboard",auth(["BRANCH_MANAGER"]),async(req,res)=>{const b=await db.prepare("SELECT id,club_name,parent_branch_id,hierarchy_level,active FROM branches WHERE id=?").get(req.user.branchId);if(!b)return res.status(404).json({error:"Branch not found"});const children=await db.prepare("SELECT id,club_name,hierarchy_level,active FROM branches WHERE parent_branch_id=? ORDER BY club_name").all(b.id);const counts=await db.prepare("SELECT COUNT(*) members FROM users WHERE role='MEMBER' AND branch_id=?").get(b.id);const activity=await db.prepare("SELECT COUNT(*) entries FROM access_logs WHERE branch_id=? AND date(entry_at)=date('now')").get(b.id);res.json({branch:b,children,counts,activity})});
+app.get("/api/branch/dashboard",auth(["BRANCH_MANAGER"]),async(req,res)=>{const b=await db.prepare("SELECT id,club_name,parent_branch_id,hierarchy_level,active FROM branches WHERE id=?").get(req.user.branchId);if(!b)return res.status(404).json({error:"Branch not found"});const children=await db.prepare("SELECT id,club_name,hierarchy_level,active FROM branches WHERE parent_branch_id=? ORDER BY club_name").all(b.id);const counts=await db.prepare("SELECT COUNT(*) members FROM users WHERE role='MEMBER' AND branch_id=?").get(b.id);const activity=await db.prepare("SELECT COUNT(*) entries FROM access_logs WHERE branch_id=? AND entry_at::date=CURRENT_DATE").get(b.id);res.json({branch:b,children,counts,activity})});
 
 app.post("/api/branch/entry",auth(["BRANCH_MANAGER"]),async(req,res)=>{
  const p=wm.safeParse(req.body);if(!p.success)return res.status(400).json({error:"Watermark ID required"});
@@ -340,7 +340,7 @@ app.post("/api/branch/entry",auth(["BRANCH_MANAGER"]),async(req,res)=>{
 app.post("/api/branch/exit",auth(["BRANCH_MANAGER"]),async(req,res)=>{
  const p=wm.safeParse(req.body);if(!p.success)return res.status(400).json({error:"Watermark ID required"});
  const a=await db.prepare("SELECT a.* FROM access_logs a JOIN users u ON u.id=a.member_id WHERE a.branch_id=? AND u.watermark_id=? AND a.exit_at IS NULL ORDER BY a.id DESC LIMIT 1").get(req.user.branchId,p.data.watermarkId);
- if(!a)return res.status(404).json({error:"No active visit found at this branch"});await db.prepare("UPDATE access_logs SET exit_at=datetime('now') WHERE id=?").run(a.id);await audit(req.user.sub,"MEMBER_EXIT","ACCESS_LOG",a.id);res.json({message:"Exit recorded",exitAt:nowIso()});
+ if(!a)return res.status(404).json({error:"No active visit found at this branch"});await db.prepare("UPDATE access_logs SET exit_at=NOW() WHERE id=?").run(a.id);await audit(req.user.sub,"MEMBER_EXIT","ACCESS_LOG",a.id);res.json({message:"Exit recorded",exitAt:nowIso()});
 });
 app.post("/api/branch/pos",auth(["BRANCH_MANAGER"]),async(req,res)=>res.status(410).json({error:"Legacy coin POS is disabled. Merchant checkout requires an authorised issuer."}));
 app.post("/api/branch/cash-topup",auth(["BRANCH_MANAGER"]),async(req,res)=>res.status(410).json({error:"Cash-to-coin top-up is disabled. No cash desk coin issuance is permitted."}));
