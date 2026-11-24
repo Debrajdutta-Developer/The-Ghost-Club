@@ -48,7 +48,7 @@ export async function createGoogleDriveAuthorizationUrl(adminId) {
   const cfg = oauthConfig();
   const state = crypto.randomBytes(32).toString("base64url");
   await db.prepare(
-    "INSERT INTO integration_states(state_hash,admin_user_id,expires_at) VALUES(?,?,NOW()+INTERVAL '10 minutes')"
+    "INSERT INTO integration_states(state_hash,admin_user_id,expires_at) VALUES(?,?,NOW()+INTERVAL '10 minutes') RETURNING state_hash"
   ).run(hashValue(state), adminId);
 
   const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
@@ -104,7 +104,7 @@ export async function completeGoogleDriveAuthorization(code, state) {
   const encrypted = encrypt(tokenData.refresh_token);
   await db.prepare(`INSERT INTO integration_secrets(provider,email,ciphertext,iv,auth_tag,updated_at)
     VALUES('google-drive',?,?,?,?,NOW())
-    ON CONFLICT(provider) DO UPDATE SET email=EXCLUDED.email,ciphertext=EXCLUDED.ciphertext,iv=EXCLUDED.iv,auth_tag=EXCLUDED.auth_tag,updated_at=NOW()`)
+    ON CONFLICT(provider) DO UPDATE SET email=EXCLUDED.email,ciphertext=EXCLUDED.ciphertext,iv=EXCLUDED.iv,auth_tag=EXCLUDED.auth_tag,updated_at=NOW() RETURNING provider`)
     .run(email, encrypted.ciphertext, encrypted.iv, encrypted.tag);
 
   return { email, adminId: stateRow.admin_user_id };
