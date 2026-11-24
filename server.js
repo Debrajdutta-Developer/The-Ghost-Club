@@ -233,7 +233,7 @@ app.get("/api/admin/members/search",auth(["ADMIN"]),async(req,res)=>{
   SELECT u.id,u.full_name,u.designation,u.serial_id,u.watermark_id,u.coin_balance,u.status,u.card_level,u.referred_by_user_id,u.created_at,
    (SELECT COUNT(*) FROM access_logs a WHERE a.member_id=u.id) visits
   FROM users u
-  WHERE u.role='MEMBER' AND (
+  WHERE UPPER(TRIM(u.role))='MEMBER' AND (
    LOWER(u.full_name) LIKE ? OR LOWER(COALESCE(u.email,'')) LIKE ? OR
    LOWER(COALESCE(u.serial_id,'')) LIKE ? OR LOWER(COALESCE(u.watermark_id,'')) LIKE ?
   )
@@ -246,23 +246,23 @@ app.get("/api/admin/overview",auth(["ADMIN"]),async(req,res)=>{
   members:await db.prepare("SELECT COUNT(*)::int c FROM users WHERE UPPER(TRIM(role))='MEMBER'").get().c,
   branches:await db.prepare("SELECT COUNT(*) c FROM branches WHERE active=1").get().c,
   inside:await db.prepare("SELECT COUNT(*) c FROM access_logs WHERE exit_at IS NULL").get().c,
-  coins:await db.prepare("SELECT COALESCE(SUM(coin_balance),0) c FROM users WHERE role='MEMBER'").get().c
+  coins:await db.prepare("SELECT COALESCE(SUM(coin_balance),0) c FROM users WHERE UPPER(TRIM(role))='MEMBER'").get().c
  };
  const access=await db.prepare("SELECT a.*,u.full_name member_name,b.club_name FROM access_logs a JOIN users u ON u.id=a.member_id JOIN branches b ON b.id=a.branch_id ORDER BY a.id DESC LIMIT 50").all();
  res.json({stats,access});
 });
 app.get("/api/admin/dashboard",auth(["ADMIN"]),async(req,res)=>{
  const stats={
-  members:await db.prepare("SELECT COUNT(*) c FROM users WHERE role='MEMBER'").get().c,
+  members:await db.prepare("SELECT COUNT(*) c FROM users WHERE UPPER(TRIM(role))='MEMBER'").get().c,
   activeMembers:await db.prepare("SELECT COUNT(*)::int c FROM users WHERE UPPER(TRIM(role))='MEMBER' AND status='ACTIVE'").get().c,
   branches:await db.prepare("SELECT COUNT(*) c FROM branches WHERE active=1").get().c,
   inside:await db.prepare("SELECT COUNT(*) c FROM access_logs WHERE exit_at IS NULL").get().c,
-  coins:await db.prepare("SELECT COALESCE(SUM(coin_balance),0) c FROM users WHERE role='MEMBER'").get().c,
+  coins:await db.prepare("SELECT COALESCE(SUM(coin_balance),0) c FROM users WHERE UPPER(TRIM(role))='MEMBER'").get().c,
   pendingInvites:await db.prepare("SELECT COUNT(*) c FROM invites WHERE delivery_status='SENT' AND redeemed_at IS NULL AND revoked_at IS NULL AND expires_at>NOW()").get().c,
   failedInvites:await db.prepare("SELECT COUNT(*) c FROM invites WHERE delivery_status='FAILED'").get().c,
   redeemedInvites:await db.prepare("SELECT COUNT(*) c FROM invites WHERE redeemed_at IS NOT NULL").get().c,
-  memberLoginsToday:await db.prepare("SELECT COUNT(*) c FROM audit_logs a JOIN users u ON u.id=a.actor_user_id WHERE a.action='LOGIN' AND u.role='MEMBER' AND a.created_at::date=CURRENT_DATE").get().c,
-  memberLogoutsToday:await db.prepare("SELECT COUNT(*) c FROM audit_logs a JOIN users u ON u.id=a.actor_user_id WHERE a.action='LOGOUT' AND u.role='MEMBER' AND a.created_at::date=CURRENT_DATE").get().c,
+  memberLoginsToday:await db.prepare("SELECT COUNT(*) c FROM audit_logs a JOIN users u ON u.id=a.actor_user_id WHERE a.action='LOGIN' AND UPPER(TRIM(u.role))='MEMBER' AND a.created_at::date=CURRENT_DATE").get().c,
+  memberLogoutsToday:await db.prepare("SELECT COUNT(*) c FROM audit_logs a JOIN users u ON u.id=a.actor_user_id WHERE a.action='LOGOUT' AND UPPER(TRIM(u.role))='MEMBER' AND a.created_at::date=CURRENT_DATE").get().c,
   paymentPending:await db.prepare("SELECT COUNT(*) c FROM payment_intents WHERE status='PENDING'").get().c,
   paymentVolume:await db.prepare("SELECT COALESCE(SUM(CASE WHEN status='CONFIRMED' THEN amount ELSE 0 END),0) c FROM payment_intents").get().c
  };
@@ -287,7 +287,7 @@ app.get("/api/admin/dashboard",auth(["ADMIN"]),async(req,res)=>{
  const members=await db.prepare(`
   SELECT u.id,u.full_name,u.designation,u.serial_id,u.watermark_id,u.coin_balance,u.status,u.card_level,u.referred_by_user_id,u.created_at,
    (SELECT COUNT(*) FROM access_logs a WHERE a.member_id=u.id) visits
-  FROM users u WHERE u.role='MEMBER' ORDER BY u.created_at DESC LIMIT 30
+  FROM users u WHERE UPPER(TRIM(u.role))='MEMBER' ORDER BY u.created_at DESC LIMIT 30
  `).all();
  const payments=await db.prepare(`
   SELECT p.reference,p.amount,p.method,p.status,p.provider,p.created_at,u.full_name
@@ -366,11 +366,11 @@ app.post("/api/admin/branches",auth(["ADMIN"]),async(req,res)=>{
  }catch(e){res.status(409).json({error:String(e.message).includes("UNIQUE")?"Club name or manager contact already exists":"Branch creation failed"})}
 });
 
-app.get("/api/branch/dashboard",auth(["BRANCH_MANAGER"]),async(req,res)=>{const b=await db.prepare("SELECT id,club_name,parent_branch_id,hierarchy_level,active FROM branches WHERE id=?").get(req.user.branchId);if(!b)return res.status(404).json({error:"Branch not found"});const children=await db.prepare("SELECT id,club_name,hierarchy_level,active FROM branches WHERE parent_branch_id=? ORDER BY club_name").all(b.id);const counts=await db.prepare("SELECT COUNT(*) members FROM users WHERE role='MEMBER' AND branch_id=?").get(b.id);const activity=await db.prepare("SELECT COUNT(*) entries FROM access_logs WHERE branch_id=? AND entry_at::date=CURRENT_DATE").get(b.id);res.json({branch:b,children,counts,activity})});
+app.get("/api/branch/dashboard",auth(["BRANCH_MANAGER"]),async(req,res)=>{const b=await db.prepare("SELECT id,club_name,parent_branch_id,hierarchy_level,active FROM branches WHERE id=?").get(req.user.branchId);if(!b)return res.status(404).json({error:"Branch not found"});const children=await db.prepare("SELECT id,club_name,hierarchy_level,active FROM branches WHERE parent_branch_id=? ORDER BY club_name").all(b.id);const counts=await db.prepare("SELECT COUNT(*) members FROM users WHERE UPPER(TRIM(role))='MEMBER' AND branch_id=?").get(b.id);const activity=await db.prepare("SELECT COUNT(*) entries FROM access_logs WHERE branch_id=? AND entry_at::date=CURRENT_DATE").get(b.id);res.json({branch:b,children,counts,activity})});
 
 app.post("/api/branch/entry",auth(["BRANCH_MANAGER"]),async(req,res)=>{
  const p=wm.safeParse(req.body);if(!p.success)return res.status(400).json({error:"Watermark ID required"});
- try{const out=await transaction(async()=>{const m=await db.prepare("SELECT * FROM users WHERE role='MEMBER' AND status='ACTIVE' AND watermark_id=?").get(p.data.watermarkId);if(!m)throw Error("INVALID");if(await db.prepare("SELECT id FROM access_logs WHERE member_id=? AND exit_at IS NULL").get(m.id))throw Error("INSIDE");const ref=randomCode("ACCESS");const row=await db.prepare("INSERT INTO access_logs(member_id,branch_id,entry_reference) VALUES(?,?,?)").run(m.id,req.user.branchId,ref);await audit(req.user.sub,"MEMBER_ENTRY","ACCESS_LOG",row.lastInsertRowid,{memberId:m.id,fee:0});return{member:safeUser(await db.prepare("SELECT * FROM users WHERE id=?").get(m.id)),accessId:row.lastInsertRowid,fee:0}});res.json(out)}
+ try{const out=await transaction(async()=>{const m=await db.prepare("SELECT * FROM users WHERE UPPER(TRIM(role))='MEMBER' AND status='ACTIVE' AND watermark_id=?").get(p.data.watermarkId);if(!m)throw Error("INVALID");if(await db.prepare("SELECT id FROM access_logs WHERE member_id=? AND exit_at IS NULL").get(m.id))throw Error("INSIDE");const ref=randomCode("ACCESS");const row=await db.prepare("INSERT INTO access_logs(member_id,branch_id,entry_reference) VALUES(?,?,?)").run(m.id,req.user.branchId,ref);await audit(req.user.sub,"MEMBER_ENTRY","ACCESS_LOG",row.lastInsertRowid,{memberId:m.id,fee:0});return{member:safeUser(await db.prepare("SELECT * FROM users WHERE id=?").get(m.id)),accessId:row.lastInsertRowid,fee:0}});res.json(out)}
  catch(e){const map={INVALID:[404,"Watermark not recognized"],INSIDE:[409,"Member is already inside"]};const x=map[e.message]||[500,"Entry verification failed"];res.status(x[0]).json({error:x[1]})}
 });
 app.post("/api/branch/exit",auth(["BRANCH_MANAGER"]),async(req,res)=>{
