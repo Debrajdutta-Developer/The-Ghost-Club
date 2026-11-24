@@ -13,6 +13,7 @@ import { auth, hashPassword, signToken, verifyPassword, revokeSession } from "./
 import { hashValue, nowIso, randomCode, safeUser } from "./utils.js";
 import { putPrivateObject, deletePrivateObject, signedPrivateObjectUrl } from "./object-storage.js";
 import { createGmailAuthorizationUrl, completeGmailAuthorization, getGmailStatus, sendInvitationEmail } from "./mailer.js";
+import { createGoogleDriveAuthorizationUrl, completeGoogleDriveAuthorization, getGoogleDriveStatus, disconnectGoogleDrive } from "./google-drive.js";
 dotenv.config();
 
 const app=express(), port=Number(process.env.PORT||3000), publicDir=path.resolve("public"), uploadDir=path.resolve(process.env.UPLOAD_DIR||"uploads");
@@ -114,6 +115,33 @@ app.get("/api/invites/validate",async(req,res)=>{
  if(!inv||inv.redeemed_at||inv.revoked_at||new Date(inv.expires_at).getTime()<=Date.now())return res.status(404).json({error:"Invitation is invalid, expired, revoked, or already used"});
  if(!inv.invite_email)return res.status(409).json({error:"This is a legacy invitation code. Contact the administrator for an official email invitation."});
  res.json({valid:true,fullName:inv.full_name,designation:inv.designation,email:inv.invite_email,expiresAt:inv.expires_at});
+});
+app.get("/api/admin/google-drive/status",auth(["ADMIN"]),async(req,res)=>res.json(await getGoogleDriveStatus()));
+app.post("/api/admin/google-drive/connect",auth(["ADMIN"]),async(req,res)=>{
+ try{res.json({authorizationUrl:await createGoogleDriveAuthorizationUrl(req.user.sub)});}
+ catch(error){res.status(503).json({error:"Google Drive OAuth setup is incomplete. Configure the Google OAuth client on Render first."});}
+});
+app.post("/api/admin/google-drive/disconnect",auth(["ADMIN"]),async(req,res)=>{
+ try{
+  await disconnectGoogleDrive();
+  await audit(req.user.sub,"GOOGLE_DRIVE_DISCONNECTED","INTEGRATION",null);
+  res.json({ok:true});
+ }catch(error){
+  res.status(500).json({error:"Google Drive disconnect failed."});
+ }
+});
+app.get("/api/integrations/google-drive/callback",async(req,res)=>{
+ try{
+  if(req.query.error)throw new Error("Google authorization was cancelled.");
+  const code=String(req.query.code||""),state=String(req.query.state||"");
+  if(!code||!state)throw new Error("Google Drive authorization response is incomplete.");
+  const connected=await completeGoogleDriveAuthorization(code,state);
+  await audit(connected.adminId,"GOOGLE_DRIVE_CONNECTED","INTEGRATION",null,{email:connected.email});
+  res.redirect("/?drive=connected");
+ }catch(error){
+  console.error("[google-drive-oauth] callback failed:",error.message);
+  res.redirect("/?drive=connection-failed");
+ }
 });
 app.get("/api/admin/gmail/status",auth(["ADMIN"]),async(req,res)=>res.json(await getGmailStatus()));
 app.post("/api/admin/gmail/connect",auth(["ADMIN"]),async(req,res)=>{
