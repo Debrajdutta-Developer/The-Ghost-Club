@@ -153,3 +153,89 @@
  .digital-card-bottom strong{font-size:6px}
  .digital-card-inset{inset:5px}
 }
+
+
+/* Ghost Club metal-card system: brushed alloy, etched crest and tier-specific finishes */
+.digital-card-face{padding:0;border-radius:15px}
+.digital-card-front{background:linear-gradient(132deg,var(--base),var(--deep) 72%,#050607)}
+.digital-card-metal-frame{position:absolute;inset:clamp(18px,3.2vw,30px);z-index:3;display:flex;flex-direction:column;justify-content:space-between;min-width:0}
+.digital-card-inset{inset:8px;border:1px solid color-mix(in srgb,var(--accent) 38%,transparent);border-radius:10px;z-index:4}
+.digital-card-material{opacity:.5;mix-blend-mode:soft-light;background:repeating-linear-gradient(101deg,#ffffff12 0 1px,transparent 1px 3px),repeating-linear-gradient(8deg,#0000000c 0 1px,transparent 1px 7px),linear-gradient(115deg,#ffffff18,transparent 38%,#00000020 78%)}
+.digital-card-specular-glare{position:absolute;inset:-55%;z-index:2;pointer-events:none;background:linear-gradient(112deg,transparent 38%,#ffffff08 46%,#ffffff26 49%,#ffffff0b 52%,transparent 61%);transform:translateX(-18%) rotate(-8deg);transition:transform 1.2s ease,opacity 1.2s ease;opacity:.7}
+.digital-card:hover .digital-card-specular-glare{transform:translateX(18%) rotate(-8deg);opacity:1}
+.digital-card-top{align-items:flex-start}
+.digital-card-top-right{display:flex;align-items:flex-start;gap:clamp(10px,2vw,20px)}
+.digital-card-contactless{width:23px;height:20px;color:var(--accent);opacity:.8;margin-top:5px}
+.digital-card-edition{gap:4px}
+.digital-card-middle{position:relative;z-index:3;display:flex;align-items:center;justify-content:space-between;flex:1;min-height:0;padding:0 1px}
+.digital-card-chip-wrap{display:flex;align-items:center;color:var(--accent);filter:drop-shadow(0 3px 4px #0007)}
+.digital-card-chip{width:clamp(42px,6.5vw,58px);height:auto;color:var(--accent)}
+.digital-card-emblem{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:5px;opacity:.85;filter:drop-shadow(0 2px 10px #0007)}
+.digital-card-emblem .card-crest{width:clamp(50px,8vw,76px);height:auto}
+.digital-card-edition-name{font:6px 'DM Sans',sans-serif;letter-spacing:.27em;color:var(--accent);white-space:nowrap;text-shadow:0 1px 5px #0008}
+.digital-card-lower{position:relative;z-index:3;display:flex;align-items:flex-end;justify-content:space-between;gap:14px;padding-top:12px;border-top:1px solid color-mix(in srgb,var(--accent) 30%,transparent)}
+.digital-card-holder{display:grid;gap:5px;min-width:0;max-width:54%}
+.digital-card-holder small,.digital-card-bottom small{font:6px 'DM Sans',sans-serif;letter-spacing:.22em;color:var(--muted);text-transform:uppercase}
+.digital-card-holder strong{font:500 clamp(15px,2.5vw,23px) 'Cormorant Garamond',serif;letter-spacing:.12em;color:var(--ink);text-transform:uppercase;overflow-wrap:anywhere;line-height:1.1}
+.digital-card-holder span{font:7px 'DM Sans',sans-serif;letter-spacing:.15em;color:var(--muted);text-transform:uppercase}
+.digital-card-bottom{display:flex;align-items:flex-end;gap:10px;border:0;padding:0;min-width:0}
+.digital-card-bottom>div{display:grid;gap:5px}
+.digital-card-bottom strong{font:600 8px 'DM Sans',sans-serif;letter-spacing:.13em;overflow-wrap:anywhere}
+.digital-card-tier-badge{border:1px solid color-mix(in srgb,var(--accent) 60%,transparent);padding:7px 9px;font:7px 'DM Sans',sans-serif;letter-spacing:.18em;color:var(--accent);white-space:nowrap}
+.digital-card-back{padding:clamp(18px,3.2vw,30px)}
+.digital-card-back-head,.digital-card-back-info,.digital-card-back-foot,.digital-card-back-band{z-index:3}
+.digital-card-back .digital-card-inset{z-index:4}
+.digital-card-back .digital-card-material,.digital-card-back .digital-card-specular-glare{z-index:1}
+.digital-card-back-band{height:22%;background:linear-gradient(90deg,transparent,#ffffff0a 15%,#ffffff1c 50%,#ffffff08 85%,transparent);border-block:1px solid color-mix(in srgb,var(--accent) 28%,transparent)}
+.digital-card-back-band:after{color:color-mix(in srgb,var(--accent) 16%,transparent);letter-spacing:.28em}
+.digital-card-back-info{gap:clamp(9px,1.7vw,16px) 22px}
+.digital-card-back-info strong{font-size:9px;letter-spacing:.12em}
+.digital-card-back-foot{font-size:7px;letter-spacing:.17em}
+.digital-card.tier-slate .digital-card-front{background:linear-gradient(128deg,#59636a,#1b2228 66%,#0b0f12)}
+.digital-card.tier-slate .digital-card-material{background:repeating-linear-gradient(0deg,#ffffff14 0 1px,transparent 1px 4px),linear-gradient(110deg,#ffffff14,transparent 48%)}
+.digital-card.tier-silver .digital-card-front{background:linear-gradient(128deg,#aeb6bd,#454e56 64%,#171d22)}
+.digital-card.tier-silver .digital-card-material{background:repeating-linear-gradient(105deg,#ffffff20 0 1px,transparent 1px 3px),linear-gradient(125deg,#fff4,transparent 52%)}
+.digital-card.tier-titanium .digital-card-front{background:linear-gradient(130deg,#77828b,#303b45 58%,#101820)}
+.digital-card.tier-titanium .digital-card-material{background:repeating-linear-gradient(45deg,#ffffff18 0 1px,transparent 1px 5px),repeating-linear-gradient(135deg,#00000016 0 1px,transparent 1px 9px)}
+.digital-card.tier-gold .digital-card-front{background:linear-gradient(130deg,#b18b4e,#594222 54%,#171108)}
+.digital-card.tier-gold .digital-card-material{background:repeating-linear-gradient(112deg,#fff2 0 1px,transparent 1px 4px),linear-gradient(135deg,#f5d99b33,transparent 48%)}
+.digital-card.tier-platinum .digital-card-front{background:linear-gradient(130deg,#c0c4c8,#646b75 54%,#222833)}
+.digital-card.tier-platinum .digital-card-material{background:repeating-linear-gradient(0deg,#ffffff1b 0 1px,transparent 1px 6px),repeating-linear-gradient(90deg,#ffffff0d 0 1px,transparent 1px 22px)}
+.digital-card.tier-sapphire .digital-card-front{background:linear-gradient(130deg,#38739b,#153c5b 58%,#071522)}
+.digital-card.tier-sapphire .digital-card-material{background:repeating-linear-gradient(145deg,#ffffff1a 0 1px,transparent 1px 7px),linear-gradient(40deg,transparent 36%,#8bcaff22 50%,transparent 65%)}
+.digital-card.tier-emerald .digital-card-front{background:linear-gradient(130deg,#43856b,#194b3a 58%,#071811)}
+.digital-card.tier-emerald .digital-card-material{background:repeating-radial-gradient(ellipse at 80% 20%,transparent 0 15px,#c5f2d51f 16px 17px,transparent 18px 30px)}
+.digital-card.tier-diamond .digital-card-front{background:linear-gradient(130deg,#b5d1d4,#547b83 55%,#15272c)}
+.digital-card.tier-diamond .digital-card-material{background:repeating-linear-gradient(45deg,transparent 0 16px,#ffffff25 17px 18px,transparent 19px 34px),repeating-linear-gradient(135deg,transparent 0 16px,#ffffff18 17px 18px,transparent 19px 34px)}
+.digital-card.tier-obsidian .digital-card-front{background:linear-gradient(130deg,#4d4855,#17151d 57%,#050507)}
+.digital-card.tier-obsidian .digital-card-material{background:repeating-linear-gradient(110deg,#ffffff12 0 1px,transparent 1px 4px),radial-gradient(ellipse at 75% 20%,#d9c8eb22,transparent 55%)}
+.digital-card.tier-sovereign .digital-card-front{background:linear-gradient(130deg,#927443,#3e301d 42%,#12100c 78%,#050505)}
+.digital-card.tier-sovereign .digital-card-material{opacity:.82;background:repeating-linear-gradient(45deg,transparent 0 23px,#f5dfad2a 24px 25px,transparent 26px 48px),repeating-linear-gradient(135deg,transparent 0 23px,#f5dfad1b 24px 25px,transparent 26px 48px),linear-gradient(115deg,#fff2,transparent 42%,#f5dfad22)}
+.digital-card.tier-sovereign .digital-card-inset{border:1px solid #e6cf987c;box-shadow:inset 0 0 0 3px #100c071c,inset 0 0 0 4px #e6cf9833}
+.digital-card.tier-sovereign .digital-card-emblem{filter:drop-shadow(0 0 12px #f2d18a77)}
+.digital-card.tier-obsidian .digital-card-emblem{filter:drop-shadow(0 0 12px #c3a6dc77)}
+.digital-card.tier-gold .digital-card-emblem{filter:drop-shadow(0 0 11px #f4d48a88)}
+@media(max-width:600px){
+ .digital-card-metal-frame{inset:15px}
+ .digital-card-top-right{gap:7px}
+ .digital-card-contactless{width:17px;height:16px}
+ .digital-card-edition small{font-size:5px}
+ .digital-card-edition strong{font-size:9px}
+ .digital-card-edition em{font-size:5px}
+ .digital-card-chip{width:36px}
+ .digital-card-emblem .card-crest{width:43px}
+ .digital-card-edition-name{font-size:4px;letter-spacing:.2em}
+ .digital-card-lower{gap:8px;padding-top:8px}
+ .digital-card-holder{gap:4px;max-width:51%}
+ .digital-card-holder small,.digital-card-bottom small{font-size:4px;letter-spacing:.14em}
+ .digital-card-holder strong{font-size:clamp(11px,3.5vw,17px);letter-spacing:.06em}
+ .digital-card-holder span{font-size:5px;letter-spacing:.09em}
+ .digital-card-bottom{gap:5px}
+ .digital-card-bottom strong{font-size:5px;letter-spacing:.06em}
+ .digital-card-tier-badge{font-size:5px;padding:5px 6px;letter-spacing:.1em}
+ .digital-card-back{padding:15px}
+ .digital-card-back-head,.digital-card-back-foot{font-size:5px}
+ .digital-card-back-info{gap:7px 9px}
+ .digital-card-back-info small{font-size:4px}
+ .digital-card-back-info strong{font-size:6px}
+}
