@@ -3,6 +3,7 @@ let token=localStorage.getItem("ghost_token"),role=localStorage.getItem("ghost_r
 let adminState={members:[],branches:[],payments:[],audit:[],access:[]};
 function apiUrl(path){return API_BASE+path;}
 function consumeOAuthToken(){const p=new URLSearchParams(location.search),oauthToken=p.get("oauth_token");if(!oauthToken)return false;token=oauthToken;role=null;currentUser=null;localStorage.setItem("ghost_token",token);localStorage.removeItem("ghost_role");history.replaceState({},document.title,location.pathname+location.hash);return true;}
+function consumeOAuthError(){const p=new URLSearchParams(location.search),code=p.get("oauth_error");if(!code)return false;history.replaceState({},document.title,location.pathname+location.hash);const messages={invitation_required:"This Google account is not registered. Enter an active invitation code and try again.",invalid_invitation:"That invitation is invalid, expired, or already redeemed.",account_inactive:"This membership is currently inactive. Contact the club administrator.",admin_not_authorized:"This Google account is not authorised for administrator access.",account_not_authorized:"This Google account is not authorised for club access.",signin_failed:"Google sign-in could not be completed. Check the Google OAuth configuration and try again."};openAuth("member");const status=document.getElementById("status");if(status)status.textContent=messages[code]||messages.signin_failed;return true;}
 const $=s=>document.querySelector(s);
 function openModal(html){$("#auth").innerHTML=html;$("#modal").classList.remove("hidden")}function closeModal(){$("#modal").classList.add("hidden")}
 function openAuth(type){
@@ -245,6 +246,7 @@ async function scanExit(){try{const d=await api("/api/branch/exit",{method:"POST
 async function pos(e){e.preventDefault();try{const d=await api("/api/branch/pos",{method:"POST",body:JSON.stringify({watermarkId:$("#posWm").value,amount:Number($("#posAmt").value),note:$("#posNote").value})});$("#posOut").innerHTML=`<div class="status">POS approved. New balance: ${d.balance}<br>Receipt: ${d.reference}</div>`}catch(err){$("#posOut").textContent=err.message}}
 async function cashTopup(e){e.preventDefault();try{const d=await api("/api/branch/cash-topup",{method:"POST",body:JSON.stringify({watermarkId:$("#cashWm").value,amount:Number($("#cashAmt").value)})});$("#posOut").innerHTML=`<div class="status">Cash verified. New balance: ${d.balance}<br>Receipt: ${d.receipt}</div>`}catch(err){$("#posOut").textContent=err.message}}
 consumeOAuthToken();
+consumeOAuthError();
 if(token){
  renderDashboard().catch(error=>{
   console.error("Session check failed:",error);
