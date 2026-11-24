@@ -181,7 +181,7 @@ export async function googleCallback(req, res) {
         const created = await db.prepare(
           "INSERT INTO users(role,email,phone,password_hash,full_name,designation,serial_id,watermark_id,watermark_hash) VALUES('MEMBER',?,?,?,?,?,?,?,?)"
         ).run(email, invite.contact, passwordHash, invite.full_name, invite.designation, serialId, invite.watermark_id, hashValue(invite.watermark_id));
-        await db.prepare("UPDATE invites SET redeemed_at=NOW() WHERE id=? AND redeemed_at IS NULL").run(invite.id);
+        await db.prepare("UPDATE invites SET redeemed_at=NOW(),delivery_status='REDEEMED' WHERE id=? AND redeemed_at IS NULL AND revoked_at IS NULL").run(invite.id);
         await audit(null, "INVITE_REDEEMED", "INVITE", invite.id, { memberId: created.lastInsertRowid, provider: "google" });
         return await db.prepare("SELECT * FROM users WHERE id=?").get(created.lastInsertRowid);
       });
@@ -203,6 +203,8 @@ export async function googleCallback(req, res) {
       return res.redirect(base + "/?oauth_error=account_not_authorized");
     }
 
+    // Record Google sign-ins in the same audit trail as password sign-ins.
+    await audit(user.id, "LOGIN", "USER", user.id, { provider: "google" });
     stage = "session_creation";
     const token = await signToken(user);
     clearStateCookie(res);
