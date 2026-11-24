@@ -104,7 +104,8 @@ async function renderAdmin(root){
  adminState={members:d.members,recentMembers:d.members,branches:d.branches,payments:d.payments,audit:d.audit,access:d.access};
  root.innerHTML=shell("Super Admin",`
  <div class="admin-toolbar"><div><p class="muted">Command Center · live operational overview</p></div><div class="admin-toolbar-actions"><button class="ghost-btn" data-action="refreshAdmin">↻ Refresh</button><button class="ghost-btn" data-action="exportAdmin">⇩ Export CSV</button><button class="ghost-btn" data-action="connectGmail">Connect company Gmail</button><button class="ghost-btn" data-action="connectDrive">Connect Google Drive</button><button class="gold-btn" data-action="adminQuickInvite">+ Invite member</button></div></div>
- <div class="stats admin-stats">
+ <section class="panel admin-admin-card"><div class="section-title-row"><div><p class="eyebrow">ADMINISTRATOR IDENTITY</p><h3>Super Admin · Digital Card</h3><p class="muted">Your official 10-level identity card, separate from member totals.</p></div><label class="admin-level-control">Admin card level<select id="adminCardLevel"><option value="1">Level 1 · Slate</option><option value="2">Level 2 · Silver</option><option value="3">Level 3 · Titanium</option><option value="4">Level 4 · Gold</option><option value="5">Level 5 · Platinum</option><option value="6">Level 6 · Sapphire</option><option value="7">Level 7 · Emerald</option><option value="8">Level 8 · Diamond</option><option value="9">Level 9 · Obsidian</option><option value="10">Level 10 · Sovereign</option></select></label><button class="gold-btn" data-action="issueAdminCardLevel">Update my card</button></div><div id="admin-digital-card"><p class="muted">Loading administrator card…</p></div></section>
+ <div class="stats admin-stats>
   <div class="stat"><span>Members</span><b>${adminNum(d.stats.members??0)}</b><small>${adminNum(d.stats.pendingInvites??0)} pending invites</small></div>
   <div class="stat"><span>Active Clubs</span><b>${adminNum(d.stats.branches??0)}</b><small>Live branch network</small></div>
   <div class="stat"><span>Inside Now</span><b>${adminNum(d.stats.inside??0)}</b><small>Currently checked in</small></div>
@@ -136,9 +137,24 @@ async function renderAdmin(root){
   <div class="panel"><p class="eyebrow">CLUB NETWORK</p><h3>Register club</h3><form class="form" data-submit="createBranch"><input id="clubName" placeholder="Club name" required><input id="location" placeholder="Secret location" required><input id="mgrName" placeholder="Manager name" required><input id="mgrContact" placeholder="Manager contact" required><select id="parentBranch"><option value="">Main Branch · Level 9</option>${d.branches.map(x=>'<option value="'+x.id+'">'+escapeHtml(x.club_name)+' · Level '+Number(x.hierarchy_level||9)+'</option>').join("")}</select><input id="mgrPass" type="password" minlength="8" placeholder="Manager password" required><button class="gold-btn">Register branch</button></form><div id="branchOut"></div></div>
  </div>
  <div class="panel" style="margin-top:18px" id="admin-invites-panel"><p class="eyebrow">INVITATION CONTROL</p><h3>Recent invitations</h3><div class="table-wrap"><table class="data-table"><thead><tr><th>Recipient</th><th>Member</th><th>Status</th><th>Expires</th><th>Action</th></tr></thead><tbody id="adminInvitesBody"><tr><td colspan="5">Loading invitations…</td></tr></tbody></table></div></div><div id="admin-member-drawer" class="admin-drawer" aria-hidden="true"></div>`);
+ loadAdminCard().catch(err=>{const el=document.getElementById("admin-digital-card");if(el)el.textContent="Administrator card unavailable: "+err.message});
  loadAdminInvites().catch(err=>console.error("Invitation list unavailable:",err));
  loadGmailStatus().catch(err=>console.error("Gmail status unavailable:",err));
  loadDriveStatus().catch(err=>console.error("Google Drive status unavailable:",err));
+}
+async function loadAdminCard(){
+ const c=await api("/api/admin/card");
+ const level=document.getElementById("adminCardLevel");if(level)level.value=String(c.cardLevel||1);
+ const host=document.getElementById("admin-digital-card");if(host)host.innerHTML=window.digitalCardMarkup(c);
+}
+async function issueAdminCardLevel(){
+ const level=Number(document.getElementById("adminCardLevel")?.value);
+ if(!Number.isInteger(level)||level<1||level>10)return alert("Choose a valid level.");
+ const reason=window.prompt("Reason for updating your administrator card level:");
+ if(!reason||reason.trim().length<3)return;
+ await api("/api/admin/card-level",{method:"POST",body:JSON.stringify({level,reason:reason.trim()})});
+ await loadAdminCard();
+ alert("Administrator card updated to Level "+level+".");
 }
 function switchAdminTab(name){
  document.querySelectorAll(".admin-tab").forEach(b=>b.classList.toggle("active",b.dataset.adminTab===name));
@@ -303,6 +319,7 @@ document.addEventListener("click", (event) => {
   case "adminQuickInvite": document.getElementById("invName")?.focus(); document.getElementById("admin-tab-overview")?.scrollIntoView({behavior:"smooth",block:"start"}); break;
   case "connectGmail": connectCompanyGmail().catch(err=>alert(err.message)); break;
   case "connectDrive": connectCompanyDrive().catch(err=>alert(err.message)); break;
+  case "issueAdminCardLevel": issueAdminCardLevel().catch(err=>alert(err.message)); break;
   case "revokeInvite": revokeInvite(el.dataset.inviteId).catch(err=>alert(err.message)); break;
  }
 });
