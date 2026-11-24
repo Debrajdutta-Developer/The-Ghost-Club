@@ -4,11 +4,14 @@ import { hashValue } from "./utils.js";
 
 const SENDER = (process.env.GMAIL_SENDER_EMAIL || "theghostcompany.pvt.ltd@gmail.com").toLowerCase();
 function oauthConfig() {
-  const { GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET, GMAIL_REDIRECT_URI } = process.env;
-  if (!GMAIL_CLIENT_ID || !GMAIL_CLIENT_SECRET || !GMAIL_REDIRECT_URI) {
-    throw new Error("Gmail OAuth is not configured. Set GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET and GMAIL_REDIRECT_URI.");
+  // Reuse the existing Google OAuth web client when Gmail-specific aliases are not set.
+  const clientId = process.env.GMAIL_CLIENT_ID || process.env.GOOGLE_CLIENT_ID;
+  const clientSecret = process.env.GMAIL_CLIENT_SECRET || process.env.GOOGLE_CLIENT_SECRET;
+  const redirectUri = process.env.GMAIL_REDIRECT_URI;
+  if (!clientId || !clientSecret || !redirectUri) {
+    throw new Error("Gmail OAuth is not configured. Set GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and GMAIL_REDIRECT_URI, or provide the GMAIL_CLIENT_ID and GMAIL_CLIENT_SECRET aliases.");
   }
-  return { clientId: GMAIL_CLIENT_ID, clientSecret: GMAIL_CLIENT_SECRET, redirectUri: GMAIL_REDIRECT_URI };
+  return { clientId, clientSecret, redirectUri };
 }
 function encryptionKey() {
   const secret = process.env.JWT_SECRET;
