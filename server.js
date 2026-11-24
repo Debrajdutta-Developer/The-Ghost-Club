@@ -152,7 +152,16 @@ app.get("/api/integrations/google-drive/callback",async(req,res)=>{
 app.get("/api/admin/gmail/status",auth(["ADMIN"]),async(req,res)=>res.json(await getGmailStatus()));
 app.post("/api/admin/gmail/connect",auth(["ADMIN"]),async(req,res)=>{
  try{res.json({authorizationUrl:await createGmailAuthorizationUrl(req.user.sub)});}
- catch(error){res.status(503).json({error:"Gmail OAuth setup is incomplete. Configure the Google OAuth client on Render first."});}
+ catch(error){
+  console.error("[gmail-oauth] connect setup failed:", {
+   message: error?.message || "Unknown configuration error",
+   clientIdConfigured: Boolean(process.env.GMAIL_CLIENT_ID || process.env.GOOGLE_CLIENT_ID),
+   clientSecretConfigured: Boolean(process.env.GMAIL_CLIENT_SECRET || process.env.GOOGLE_CLIENT_SECRET),
+   redirectUriConfigured: Boolean(process.env.GMAIL_REDIRECT_URI),
+   jwtSecretConfigured: Boolean(process.env.JWT_SECRET && process.env.JWT_SECRET.length >= 32)
+  });
+  res.status(503).json({error:"Gmail OAuth setup is incomplete. Check the server logs for the missing configuration flag."});
+ }
 });
 app.post("/api/admin/gmail/disconnect",auth(["ADMIN"]),async(req,res)=>{
  await db.prepare("DELETE FROM integration_secrets WHERE provider='gmail'").run();
