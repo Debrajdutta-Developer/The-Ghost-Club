@@ -31,11 +31,14 @@ app.use(helmet({
 }));
 app.set("trust proxy", 1);
 app.disable("x-powered-by");
-const allowedOrigins=(process.env.CORS_ORIGIN||"").split(",").map(v=>v.trim()).filter(Boolean);
+const configuredOrigins=(process.env.CORS_ORIGIN||"").split(",").map(v=>v.trim()).filter(Boolean);
+const publicAppOrigin=process.env.PUBLIC_APP_URL?new URL(process.env.PUBLIC_APP_URL).origin:null;
+const allowedOrigins=new Set([...configuredOrigins,"https://the-ghost-club.onrender.com",...(publicAppOrigin?[publicAppOrigin]:[])]);
 app.use(cors({
  origin:(origin,cb)=>{
-  if(!origin||allowedOrigins.length===0&&process.env.NODE_ENV!=="production")return cb(null,true);
-  if(allowedOrigins.includes(origin))return cb(null,true);
+  if(!origin)return cb(null,true);
+  if(allowedOrigins.has(origin))return cb(null,true);
+  console.warn("[cors] blocked origin:",origin);
   return cb(new Error("CORS origin denied"));
  },
  credentials:false
