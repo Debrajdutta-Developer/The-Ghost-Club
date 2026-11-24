@@ -1,52 +1,57 @@
 .digital-card-section{padding:34px 0 16px}
 .digital-card-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:18px;margin-bottom:24px}
-.digital-card-heading h2{font:500 clamp(27px,4vw,40px) 'Playfair Display',serif;margin:7px 0;color:#f4eee1;letter-spacing:.025em}
-.digital-card-heading p:not(.eyebrow){color:#aaa393;font-size:12px;letter-spacing:.04em}
-.card-live-status{display:inline-flex;align-items:center;gap:8px;border:1px solid #c5a76a66;border-radius:99px;padding:9px 13px;color:#e9d9ae;font-size:9px;letter-spacing:.17em;background:#c5a76a0b}
-.card-live-status i{width:7px;height:7px;border-radius:50%;background:#9bd2a4;box-shadow:0 0 12px #9bd2a4}
+.digital-card-heading h2{font:500 clamp(27px,4vw,40px) 'Cormorant Garamond','Playfair Display',serif;margin:7px 0;color:#eee8dc;letter-spacing:.035em}
+.digital-card-heading p:not(.eyebrow){color:#9b978e;font-size:12px;letter-spacing:.045em}
+.card-live-status{display:inline-flex;align-items:center;gap:8px;border:1px solid #c4a66a55;border-radius:2px;padding:9px 13px;color:#e5d5b0;font-size:8px;letter-spacing:.18em;background:#b99b5c09}
+.card-live-status i{width:6px;height:6px;border-radius:50%;background:#a8d0a9;box-shadow:0 0 9px #a8d0a966}
 .digital-card-scene{perspective:1800px;width:min(100%,780px);margin:0 auto}
-.digital-card{position:relative;width:100%;aspect-ratio:1.586;transform-style:preserve-3d;transition:transform .85s cubic-bezier(.2,.75,.2,1);cursor:pointer;filter:drop-shadow(0 28px 38px #0009)}
+.digital-card{position:relative;width:100%;aspect-ratio:1.586;transform-style:preserve-3d;transition:transform .85s cubic-bezier(.2,.75,.2,1);cursor:pointer;filter:drop-shadow(0 24px 34px #0009)}
 .digital-card.is-flipped{transform:rotateY(180deg)}
-.digital-card-face{position:absolute;inset:0;overflow:hidden;backface-visibility:hidden;border:1px solid var(--edge);border-radius:21px;color:var(--ink);background:radial-gradient(ellipse at 78% 15%,var(--a),transparent 52%),linear-gradient(128deg,var(--b),var(--c) 72%);box-shadow:inset 0 1px 0 #ffffff55,inset 0 -1px 0 #0008,0 24px 65px #0008;padding:clamp(18px,4vw,38px);display:flex;flex-direction:column;justify-content:space-between;isolation:isolate}
-.digital-card-face:before{content:"";position:absolute;inset:8px;border:1px solid #ffffff28;border-radius:14px;pointer-events:none;z-index:-1}
-.digital-card-face:after{content:"";position:absolute;width:48%;height:170%;top:-35%;right:-13%;transform:rotate(28deg);background:linear-gradient(90deg,transparent,#ffffff09 38%,#ffffff1b 50%,#ffffff06 62%,transparent);pointer-events:none;z-index:-1}
-.digital-card-finish{position:absolute;inset:0;background:repeating-linear-gradient(118deg,#ffffff08 0 1px,transparent 1px 5px),radial-gradient(ellipse at 15% 100%,#ffffff0c,transparent 48%);mix-blend-mode:screen;pointer-events:none;z-index:0}
-.digital-card-top,.digital-card-brand{display:flex;align-items:center;justify-content:space-between;gap:12px;position:relative;z-index:2}
-.digital-card-brand{justify-content:flex-start;font:600 clamp(10px,1.6vw,14px) Cinzel,serif;letter-spacing:.19em;text-shadow:0 1px 8px #0005}
-.digital-card-brand img{width:39px;height:39px;object-fit:contain;filter:grayscale(1) brightness(2.1) drop-shadow(0 2px 5px #0008)}
-.digital-card-brand small{display:block;font:7px 'DM Sans',sans-serif;letter-spacing:.34em;color:var(--muted);margin-top:6px}
-.digital-card-edition{text-align:right;font:9px/1.9 Cinzel,serif;letter-spacing:.2em;color:var(--muted);text-shadow:0 1px 6px #0008}
-.digital-card-center{position:relative;z-index:2;display:grid;gap:8px;padding-left:2px}
-.digital-card-label,.digital-card-tier,.digital-card-bottom small{font:8px 'DM Sans',sans-serif;letter-spacing:.26em;color:var(--muted);text-transform:uppercase}
-.digital-card-center strong{font:500 clamp(19px,4vw,35px) Cinzel,serif;letter-spacing:.12em;text-transform:uppercase;overflow-wrap:anywhere;text-shadow:0 2px 14px #0007}
-.digital-card-tier{letter-spacing:.2em}
-.digital-card-bottom{position:relative;z-index:2;display:flex;justify-content:space-between;align-items:flex-end;gap:12px;padding-top:14px;border-top:1px solid #ffffff35}
-.digital-card-bottom>div{display:grid;gap:7px}
-.digital-card-bottom strong{font:600 11px Cinzel,serif;letter-spacing:.13em}
-.digital-card-seal{text-align:right}
-.digital-card-seal strong{display:inline-block;border:1px solid var(--edge);padding:7px 10px;border-radius:2px;background:#0002;letter-spacing:.16em}
-.digital-card-back{transform:rotateY(180deg);background:radial-gradient(ellipse at 20% 0%,var(--a),transparent 52%),linear-gradient(135deg,var(--b),var(--c))}
-.digital-card-back-head,.digital-card-back-foot{display:flex;justify-content:space-between;gap:10px;font:9px Cinzel,serif;letter-spacing:.19em;position:relative;z-index:2}
-.digital-card-back-pattern{height:25%;position:relative;background:repeating-linear-gradient(135deg,#ffffff0b 0 1px,transparent 1px 7px),linear-gradient(90deg,transparent,#ffffff10,transparent);border-block:1px solid #ffffff25}
-.digital-card-back-pattern:after{content:"THE GHOST CLUB";position:absolute;inset:0;display:grid;place-items:center;font:500 clamp(17px,4vw,30px) Cinzel,serif;letter-spacing:.32em;color:#ffffff18}
-.digital-card-back-info{display:grid;grid-template-columns:1fr 1fr;gap:5px 14px;position:relative;z-index:2}
-.digital-card-back-info small{font:7px 'DM Sans',sans-serif;letter-spacing:.2em;color:var(--muted)}
-.digital-card-back-info strong{font:11px monospace;letter-spacing:.08em}
-.digital-card-back p{font-size:9px;line-height:1.65;color:var(--muted);max-width:85%;margin:0;position:relative;z-index:2}
-.digital-card-back-foot{font-size:8px;color:var(--muted)}
-.digital-card-controls{width:min(100%,780px);margin:19px auto 0;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.digital-card-face{position:absolute;inset:0;overflow:hidden;backface-visibility:hidden;border:1px solid var(--edge);border-radius:17px;color:var(--ink);background:radial-gradient(ellipse at 80% 0%,var(--sheen),transparent 53%),linear-gradient(132deg,var(--base),var(--deep));box-shadow:inset 0 1px 0 #ffffff38,inset 0 -1px 0 #0009; padding:clamp(18px,4vw,36px);display:flex;flex-direction:column;justify-content:space-between;isolation:isolate}
+.digital-card-inset{position:absolute;inset:8px;border:1px solid #ffffff24;border-radius:11px;pointer-events:none;z-index:1}
+.digital-card-material{position:absolute;inset:0;z-index:0;pointer-events:none;opacity:.44;background:repeating-linear-gradient(112deg,#ffffff08 0 1px,transparent 1px 4px),repeating-linear-gradient(22deg,#00000008 0 1px,transparent 1px 6px);mask-image:linear-gradient(120deg,#000 0%,#000 48%,#0007 100%)}
+.digital-card-material:after{content:"";position:absolute;inset:-40%;background:linear-gradient(105deg,transparent 36%,#ffffff0b 48%,#ffffff1b 50%,#ffffff06 54%,transparent 66%);transform:translateX(8%) rotate(-8deg)}
+.digital-card-top,.digital-card-brand{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;position:relative;z-index:2}
+.digital-card-brand{justify-content:flex-start}
+.brand-wordmark{font:500 clamp(11px,1.7vw,16px) Cinzel,serif;letter-spacing:.22em;color:var(--ink);text-shadow:0 1px 7px #0006}
+.brand-wordmark small{display:block;font:7px 'DM Sans',sans-serif;letter-spacing:.32em;color:var(--muted);margin-top:6px}
+.digital-card-edition{text-align:right;display:grid;gap:4px;font-style:normal;color:var(--accent);font:8px 'DM Sans',sans-serif;letter-spacing:.15em}
+.digital-card-edition small{font-size:6px;letter-spacing:.2em;color:var(--muted)}
+.digital-card-edition strong{font:600 12px Cinzel,serif;letter-spacing:.14em}
+.digital-card-edition em{font-style:normal;font-size:7px;letter-spacing:.2em;color:var(--muted)}
+.digital-card-emblem{position:absolute;left:50%;top:48%;transform:translate(-50%,-50%);color:var(--accent);opacity:.8;filter:drop-shadow(0 2px 9px #0006);z-index:2}
+.card-crest{width:clamp(43px,7vw,66px);height:auto;display:block}
+.digital-card-center{position:relative;z-index:2;display:grid;gap:7px;margin-top:auto;padding-bottom:18px}
+.digital-card-label,.digital-card-tier,.digital-card-bottom small{font:7px 'DM Sans',sans-serif;letter-spacing:.23em;color:var(--muted);text-transform:uppercase}
+.digital-card-center strong{font:500 clamp(21px,4.2vw,35px) 'Cormorant Garamond',serif;letter-spacing:.09em;text-transform:uppercase;overflow-wrap:anywhere;text-shadow:0 1px 10px #0005}
+.digital-card-tier{font-size:7px;letter-spacing:.18em}
+.digital-card-bottom{position:relative;z-index:2;display:flex;justify-content:space-between;align-items:flex-end;gap:12px;padding-top:12px;border-top:1px solid #ffffff30}
+.digital-card-bottom>div{display:grid;gap:6px}
+.digital-card-bottom strong{font:600 9px 'DM Sans',sans-serif;letter-spacing:.14em;color:var(--ink)}
+.digital-card-edition-mark{font:7px 'DM Sans',sans-serif;letter-spacing:.16em;color:var(--muted)}
+.digital-card-edition-mark i{font-style:normal;color:var(--accent);padding:0 3px}
+.digital-card-back{transform:rotateY(180deg);background:radial-gradient(ellipse at 15% 0%,var(--sheen),transparent 48%),linear-gradient(135deg,var(--base),var(--deep))}
+.digital-card-back-head,.digital-card-back-foot{display:flex;justify-content:space-between;gap:10px;font:8px Cinzel,serif;letter-spacing:.18em;position:relative;z-index:2;color:var(--ink)}
+.digital-card-back-band{height:22%;background:linear-gradient(90deg,transparent,#ffffff0a 15%,#ffffff12 50%,#ffffff06 85%,transparent);border-block:1px solid #ffffff20;position:relative}
+.digital-card-back-band:after{content:"THE GHOST CLUB";position:absolute;inset:0;display:grid;place-items:center;font:500 clamp(15px,3.3vw,25px) Cinzel,serif;letter-spacing:.3em;color:#ffffff15}
+.digital-card-back-info{display:grid;grid-template-columns:1fr 1fr;gap:12px 18px;position:relative;z-index:2}
+.digital-card-back-info>div{display:grid;gap:5px}
+.digital-card-back-info small{font:6px 'DM Sans',sans-serif;letter-spacing:.2em;color:var(--muted)}
+.digital-card-back-info strong{font:10px 'DM Sans',sans-serif;letter-spacing:.08em;color:var(--ink);overflow-wrap:anywhere}
+.digital-card-back-foot{font:7px 'DM Sans',sans-serif;color:var(--muted)}
+.digital-card-controls{width:min(100%,780px);margin:18px auto 0;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .digital-card-controls .gold-btn,.digital-card-controls .ghost-btn{border-radius:2px;letter-spacing:.1em;text-transform:uppercase;font-size:9px}
-.digital-card-hint{color:#918a7d;font-size:9px;letter-spacing:.08em;margin-left:auto}
+.digital-card-hint{color:#8d887d;font-size:9px;letter-spacing:.08em;margin-left:auto}
 .card-live-status.is-inactive{color:#e5aaaa}
-.digital-card.tier-slate{--a:#64727d;--b:#303a43;--c:#11171d;--edge:#aab8c3;--ink:#f0f4f7;--muted:#c1cbd2}
-.digital-card.tier-silver{--a:#c7cdd3;--b:#68727c;--c:#252d35;--edge:#e8edf0;--ink:#fff;--muted:#d8dfe4}
-.digital-card.tier-titanium{--a:#8794a3;--b:#394653;--c:#131c25;--edge:#c0ccd7;--ink:#f4f7fa;--muted:#c3cfda}
-.digital-card.tier-gold{--a:#b18a45;--b:#5b4525;--c:#17120b;--edge:#ecd08a;--ink:#fff3cf;--muted:#e4cf9c}
-.digital-card.tier-platinum{--a:#d1d3d7;--b:#747987;--c:#242936;--edge:#f2f2ef;--ink:#fff;--muted:#e0e2e8}
-.digital-card.tier-sapphire{--a:#3478b8;--b:#193c68;--c:#071522;--edge:#8cc7f8;--ink:#edf7ff;--muted:#b4d9f7}
-.digital-card.tier-emerald{--a:#328b6d;--b:#194b3e;--c:#071a16;--edge:#91dfbd;--ink:#edfff5;--muted:#b1e0ca}
-.digital-card.tier-diamond{--a:#9acbd2;--b:#486a76;--c:#14242b;--edge:#d4f7f6;--ink:#f5ffff;--muted:#d0e9eb}
-.digital-card.tier-obsidian{--a:#56515f;--b:#24212b;--c:#08080c;--edge:#c2b2d6;--ink:#f7f1ff;--muted:#cfc5dc}
-.digital-card.tier-sovereign{--a:#c4a66a;--b:#4b3b2a;--c:#090909;--edge:#f2dfa0;--ink:#fff8e7;--muted:#e7d4a5}
-@media(max-width:600px){.digital-card-heading{align-items:flex-start;flex-direction:column}.digital-card-face{border-radius:15px;padding:16px}.digital-card-face:before{inset:5px;border-radius:10px}.digital-card-brand img{width:28px;height:28px}.digital-card-brand{font-size:9px;letter-spacing:.13em}.digital-card-brand small{font-size:6px;letter-spacing:.22em}.digital-card-edition{font-size:7px}.digital-card-center{gap:5px}.digital-card-center strong{font-size:clamp(15px,4vw,24px);letter-spacing:.08em}.digital-card-label,.digital-card-tier,.digital-card-bottom small{font-size:6px;letter-spacing:.17em}.digital-card-bottom{padding-top:9px}.digital-card-bottom strong{font-size:8px}.digital-card-seal strong{padding:5px 6px}.digital-card-back-head,.digital-card-back-foot{font-size:6px}.digital-card-back-pattern{height:20%}.digital-card-back-info{gap:3px 8px}.digital-card-back-info small{font-size:5px}.digital-card-back-info strong{font-size:7px}.digital-card-back p{font-size:7px;line-height:1.4}.digital-card-controls .gold-btn,.digital-card-controls .ghost-btn{font-size:9px;padding:10px 12px}.digital-card-hint{width:100%;margin-left:0}}
+.digital-card.tier-slate{--base:#252b30;--deep:#0e1216;--sheen:#697781;--edge:#8b9aa3;--accent:#c1cbd0;--ink:#f0f3f3;--muted:#aeb9be}
+.digital-card.tier-silver{--base:#777f86;--deep:#252b31;--sheen:#d7dde1;--edge:#e0e5e8;--accent:#f3f5f6;--ink:#fff;--muted:#d3dbe0}
+.digital-card.tier-titanium{--base:#58636e;--deep:#141c24;--sheen:#a6b2bd;--edge:#b9c5cf;--accent:#dce3e8;--ink:#f7f9fa;--muted:#bdc8d0}
+.digital-card.tier-gold{--base:#765c32;--deep:#17120b;--sheen:#c6a66b;--edge:#d6bd83;--accent:#ead6a7;--ink:#fff5dc;--muted:#d0bc91}
+.digital-card.tier-platinum{--base:#777e89;--deep:#252a34;--sheen:#e0e3e8;--edge:#e7e9ec;--accent:#f5f6f8;--ink:#fff;--muted:#d7dbe2}
+.digital-card.tier-sapphire{--base:#183a5b;--deep:#081522;--sheen:#3d7eb6;--edge:#6b9fc9;--accent:#b5d4f0;--ink:#f0f7ff;--muted:#a9c3dc}
+.digital-card.tier-emerald{--base:#205644;--deep:#071a15;--sheen:#3c9677;--edge:#7ab89e;--accent:#c0e2d0;--ink:#effff6;--muted:#abd0bd}
+.digital-card.tier-diamond{--base:#527b84;--deep:#14262b;--sheen:#b4d9dd;--edge:#c8e5e7;--accent:#f0ffff;--ink:#f6ffff;--muted:#d0e7e8}
+.digital-card.tier-obsidian{--base:#38343f;--deep:#09090d;--sheen:#756a83;--edge:#a79bb6;--accent:#d9cde7;--ink:#f8f3ff;--muted:#c7bdcf}
+.digital-card.tier-sovereign{--base:#4b3d2b;--deep:#090909;--sheen:#b99a5e;--edge:#d6bd85;--accent:#f0dfb5;--ink:#fff8e8;--muted:#d6c49e}
+@media(max-width:600px){.digital-card-heading{align-items:flex-start;flex-direction:column}.digital-card-face{border-radius:13px;padding:15px}.digital-card-inset{inset:5px;border-radius:9px}.brand-wordmark{font-size:9px;letter-spacing:.16em}.brand-wordmark small{font-size:5px;letter-spacing:.2em}.digital-card-edition{font-size:7px}.digital-card-edition strong{font-size:9px}.digital-card-edition em{font-size:6px}.digital-card-center{gap:5px;padding-bottom:11px}.digital-card-center strong{font-size:clamp(15px,4vw,24px);letter-spacing:.06em}.digital-card-label,.digital-card-tier,.digital-card-bottom small{font-size:5px;letter-spacing:.16em}.digital-card-bottom{padding-top:8px}.digital-card-bottom strong{font-size:7px}.digital-card-edition-mark{font-size:5px}.digital-card-back-head,.digital-card-back-foot{font-size:6px}.digital-card-back-info{gap:8px 10px}.digital-card-back-info small{font-size:5px}.digital-card-back-info strong{font-size:7px}.digital-card-controls .gold-btn,.digital-card-controls .ghost-btn{font-size:8px;padding:9px 11px}.digital-card-hint{width:100%;margin-left:0}}
 @media(prefers-reduced-motion:reduce){.digital-card{transition:none}}
