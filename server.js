@@ -244,7 +244,11 @@ app.get("/api/admin/dashboard",auth(["ADMIN"]),async(req,res)=>{
   branches:await db.prepare("SELECT COUNT(*) c FROM branches WHERE active=1").get().c,
   inside:await db.prepare("SELECT COUNT(*) c FROM access_logs WHERE exit_at IS NULL").get().c,
   coins:await db.prepare("SELECT COALESCE(SUM(coin_balance),0) c FROM users WHERE role='MEMBER'").get().c,
-  pendingInvites:await db.prepare("SELECT COUNT(*) c FROM invites WHERE redeemed_at IS NULL AND expires_at>NOW()").get().c,
+  pendingInvites:await db.prepare("SELECT COUNT(*) c FROM invites WHERE delivery_status='SENT' AND redeemed_at IS NULL AND revoked_at IS NULL AND expires_at>NOW()").get().c,
+  failedInvites:await db.prepare("SELECT COUNT(*) c FROM invites WHERE delivery_status='FAILED'").get().c,
+  redeemedInvites:await db.prepare("SELECT COUNT(*) c FROM invites WHERE redeemed_at IS NOT NULL").get().c,
+  memberLoginsToday:await db.prepare("SELECT COUNT(*) c FROM audit_logs a JOIN users u ON u.id=a.actor_user_id WHERE a.action='LOGIN' AND u.role='MEMBER' AND a.created_at::date=CURRENT_DATE").get().c,
+  memberLogoutsToday:await db.prepare("SELECT COUNT(*) c FROM audit_logs a JOIN users u ON u.id=a.actor_user_id WHERE a.action='LOGOUT' AND u.role='MEMBER' AND a.created_at::date=CURRENT_DATE").get().c,
   paymentPending:await db.prepare("SELECT COUNT(*) c FROM payment_intents WHERE status='PENDING'").get().c,
   paymentVolume:await db.prepare("SELECT COALESCE(SUM(CASE WHEN status='CONFIRMED' THEN amount ELSE 0 END),0) c FROM payment_intents").get().c
  };
