@@ -14,6 +14,7 @@ import { hashValue, nowIso, randomCode, safeUser } from "./utils.js";
 import { putPrivateObject, deletePrivateObject, signedPrivateObjectUrl } from "./object-storage.js";
 import { createGmailAuthorizationUrl, completeGmailAuthorization, getGmailStatus, sendInvitationEmail } from "./mailer.js";
 import { createGoogleDriveAuthorizationUrl, completeGoogleDriveAuthorization, getGoogleDriveStatus, disconnectGoogleDrive } from "./google-drive.js";
+import { googleStart, googleCallback } from "./oauth.js";
 dotenv.config();
 
 const app=express(), port=Number(process.env.PORT||3000), publicDir=path.resolve("public"), uploadDir=path.resolve(process.env.UPLOAD_DIR||"uploads");
@@ -58,6 +59,8 @@ const wm=z.object({watermarkId:z.string().min(8).max(40)});
 const charge=z.object({watermarkId:z.string(),amount:z.number().int().positive().max(100000),note:z.string().max(200).optional()});
 
 app.get("/api/health",(_,res)=>res.json({ok:true,service:"the-ghost-club",time:nowIso()}));
+app.get("/api/auth/google/start",googleStart);
+app.get("/api/auth/google/callback",googleCallback);
 
 app.post("/api/auth/admin-login",async(req,res)=>{
  const p=login.safeParse(req.body);if(!p.success)return res.status(400).json({error:"Invalid credentials format"});
