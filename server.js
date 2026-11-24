@@ -236,6 +236,8 @@ app.get("/api/admin/dashboard",auth(["ADMIN"]),async(req,res)=>{
   paymentPending:await db.prepare("SELECT COUNT(*) c FROM payment_intents WHERE status='PENDING'").get().c,
   paymentVolume:await db.prepare("SELECT COALESCE(SUM(CASE WHEN status='CONFIRMED' THEN amount ELSE 0 END),0) c FROM payment_intents").get().c
  };
+ // PostgreSQL drivers may return aggregate values as strings depending on type parser configuration.
+ for (const key of Object.keys(stats)) stats[key]=Number(stats[key] ?? 0);
  const daily=await db.prepare(`
   SELECT created_at::date AS day,
    COALESCE(SUM(CASE WHEN amount>0 THEN amount ELSE 0 END),0) credits,
@@ -279,7 +281,11 @@ app.get("/api/admin/dashboard",auth(["ADMIN"]),async(req,res)=>{
   Array.isArray(payload.daily)&&Array.isArray(payload.branches)&&Array.isArray(payload.members)&&
   Array.isArray(payload.payments)&&Array.isArray(payload.audit)&&Array.isArray(payload.access);
  if(!valid){
-  console.error("[admin-dashboard] Response contract validation failed");
+  console.error("[admin-dashboard] Response contract validation failed",{
+   statsTypes:Object.fromEntries(Object.entries(stats).map(([key,value])=>[key,typeof value])),
+   stats,
+   arrays:Object.fromEntries(["daily","branches","members","payments","audit","access"].map(key=>[key,Array.isArray(payload[key])])),
+  });
   return res.status(500).json({error:"Admin dashboard data is temporarily unavailable",code:"ADMIN_DASHBOARD_CONTRACT_ERROR"});
  }
  res.json(payload);
