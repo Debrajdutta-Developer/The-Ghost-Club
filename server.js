@@ -243,30 +243,30 @@ app.get("/api/admin/members/search",auth(["ADMIN"]),async(req,res)=>{
 });
 app.get("/api/admin/overview",auth(["ADMIN"]),async(req,res)=>{
  const stats={
-  members:await db.prepare("SELECT COUNT(*)::int c FROM users WHERE UPPER(TRIM(role))='MEMBER'").get().c,
-  branches:await db.prepare("SELECT COUNT(*) c FROM branches WHERE active=1").get().c,
-  inside:await db.prepare("SELECT COUNT(*) c FROM access_logs WHERE exit_at IS NULL").get().c,
-  coins:await db.prepare("SELECT COALESCE(SUM(coin_balance),0) c FROM users WHERE UPPER(TRIM(role))='MEMBER'").get().c
+  members:(await db.prepare("SELECT COUNT(*)::int c FROM users WHERE UPPER(TRIM(role))='MEMBER'").get()).c,
+  branches:(await db.prepare("SELECT COUNT(*) c FROM branches WHERE active=1").get()).c,
+  inside:(await db.prepare("SELECT COUNT(*) c FROM access_logs WHERE exit_at IS NULL").get()).c,
+  coins:(await db.prepare("SELECT COALESCE(SUM(coin_balance),0) c FROM users WHERE UPPER(TRIM(role))='MEMBER'").get()).c
  };
  const access=await db.prepare("SELECT a.*,u.full_name member_name,b.club_name FROM access_logs a JOIN users u ON u.id=a.member_id JOIN branches b ON b.id=a.branch_id ORDER BY a.id DESC LIMIT 50").all();
  res.json({stats,access});
 });
 app.get("/api/admin/dashboard",auth(["ADMIN"]),async(req,res)=>{
  const stats={
-  members:await db.prepare("SELECT COUNT(*) c FROM users WHERE UPPER(TRIM(role))='MEMBER'").get().c,
-  activeMembers:await db.prepare("SELECT COUNT(*)::int c FROM users WHERE UPPER(TRIM(role))='MEMBER' AND status='ACTIVE'").get().c,
-  branches:await db.prepare("SELECT COUNT(*) c FROM branches WHERE active=1").get().c,
-  inside:await db.prepare("SELECT COUNT(*) c FROM access_logs WHERE exit_at IS NULL").get().c,
-  coins:await db.prepare("SELECT COALESCE(SUM(coin_balance),0) c FROM users WHERE UPPER(TRIM(role))='MEMBER'").get().c,
+  members:(await db.prepare("SELECT COUNT(*) c FROM users WHERE UPPER(TRIM(role))='MEMBER'").get()).c,
+  activeMembers:(await db.prepare("SELECT COUNT(*)::int c FROM users WHERE UPPER(TRIM(role))='MEMBER' AND status='ACTIVE'").get()).c,
+  branches:(await db.prepare("SELECT COUNT(*) c FROM branches WHERE active=1").get()).c,
+  inside:(await db.prepare("SELECT COUNT(*) c FROM access_logs WHERE exit_at IS NULL").get()).c,
+  coins:(await db.prepare("SELECT COALESCE(SUM(coin_balance),0) c FROM users WHERE UPPER(TRIM(role))='MEMBER'").get()).c,
   // Count only valid, successfully delivered invitations as awaiting redemption.
-  pendingInvites:await db.prepare("SELECT COUNT(*)::int c FROM invites WHERE UPPER(TRIM(delivery_status))='SENT' AND redeemed_at IS NULL AND revoked_at IS NULL AND expires_at>NOW()").get().c,
-  failedInvites:await db.prepare("SELECT COUNT(*)::int c FROM invites WHERE UPPER(TRIM(delivery_status))='FAILED'").get().c,
-  redeemedInvites:await db.prepare("SELECT COUNT(*)::int c FROM invites WHERE redeemed_at IS NOT NULL").get().c,
+  pendingInvites:(await db.prepare("SELECT COUNT(*)::int c FROM invites WHERE UPPER(TRIM(delivery_status))='SENT' AND redeemed_at IS NULL AND revoked_at IS NULL AND expires_at>NOW()").get()).c,
+  failedInvites:(await db.prepare("SELECT COUNT(*)::int c FROM invites WHERE UPPER(TRIM(delivery_status))='FAILED'").get()).c,
+  redeemedInvites:(await db.prepare("SELECT COUNT(*)::int c FROM invites WHERE redeemed_at IS NOT NULL").get()).c,
   // Use the club's India timezone explicitly instead of the database server timezone.
-  memberLoginsToday:await db.prepare("SELECT COUNT(*)::int c FROM audit_logs a JOIN users u ON u.id=a.actor_user_id WHERE UPPER(TRIM(a.action))='LOGIN' AND UPPER(TRIM(u.role))='MEMBER' AND a.created_at >= (date_trunc('day', NOW() AT TIME ZONE 'Asia/Kolkata') AT TIME ZONE 'Asia/Kolkata') AND a.created_at < ((date_trunc('day', NOW() AT TIME ZONE 'Asia/Kolkata') + INTERVAL '1 day') AT TIME ZONE 'Asia/Kolkata')").get().c,
-  memberLogoutsToday:await db.prepare("SELECT COUNT(*)::int c FROM audit_logs a JOIN users u ON u.id=a.actor_user_id WHERE UPPER(TRIM(a.action))='LOGOUT' AND UPPER(TRIM(u.role))='MEMBER' AND a.created_at >= (date_trunc('day', NOW() AT TIME ZONE 'Asia/Kolkata') AT TIME ZONE 'Asia/Kolkata') AND a.created_at < ((date_trunc('day', NOW() AT TIME ZONE 'Asia/Kolkata') + INTERVAL '1 day') AT TIME ZONE 'Asia/Kolkata')").get().c,
-  paymentPending:await db.prepare("SELECT COUNT(*)::int c FROM payment_intents WHERE UPPER(TRIM(status))='PENDING'").get().c,
-  paymentVolume:await db.prepare("SELECT COALESCE(SUM(CASE WHEN status='CONFIRMED' THEN amount ELSE 0 END),0) c FROM payment_intents").get().c
+  memberLoginsToday:(await db.prepare("SELECT COUNT(*)::int c FROM audit_logs a JOIN users u ON u.id=a.actor_user_id WHERE UPPER(TRIM(a.action))='LOGIN' AND UPPER(TRIM(u.role))='MEMBER' AND a.created_at >= (date_trunc('day', NOW() AT TIME ZONE 'Asia/Kolkata') AT TIME ZONE 'Asia/Kolkata') AND a.created_at < ((date_trunc('day', NOW() AT TIME ZONE 'Asia/Kolkata') + INTERVAL '1 day') AT TIME ZONE 'Asia/Kolkata')").get()).c,
+  memberLogoutsToday:(await db.prepare("SELECT COUNT(*)::int c FROM audit_logs a JOIN users u ON u.id=a.actor_user_id WHERE UPPER(TRIM(a.action))='LOGOUT' AND UPPER(TRIM(u.role))='MEMBER' AND a.created_at >= (date_trunc('day', NOW() AT TIME ZONE 'Asia/Kolkata') AT TIME ZONE 'Asia/Kolkata') AND a.created_at < ((date_trunc('day', NOW() AT TIME ZONE 'Asia/Kolkata') + INTERVAL '1 day') AT TIME ZONE 'Asia/Kolkata')").get()).c,
+  paymentPending:(await db.prepare("SELECT COUNT(*)::int c FROM payment_intents WHERE UPPER(TRIM(status))='PENDING'").get()).c,
+  paymentVolume:(await db.prepare("SELECT COALESCE(SUM(CASE WHEN status='CONFIRMED' THEN amount ELSE 0 END),0) c FROM payment_intents").get()).c
  };
  // PostgreSQL drivers may return aggregate values as strings depending on type parser configuration.
  for (const key of Object.keys(stats)) stats[key]=Number(stats[key] ?? 0);
