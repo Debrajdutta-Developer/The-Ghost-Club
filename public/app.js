@@ -101,6 +101,8 @@ async function renderAdmin(root){
   audit:Array.isArray(payload.audit)?payload.audit:[],
   access:Array.isArray(payload.access)?payload.access:[]
  };
+ // Keep the dashboard member total consistent with the directory if the aggregate statistic is stale or zero.
+ d.stats.members=Math.max(Number(d.stats.members)||0,d.members.length);
  adminState={members:d.members,recentMembers:d.members,branches:d.branches,payments:d.payments,audit:d.audit,access:d.access};
  root.innerHTML=shell("Super Admin",`
  <div class="admin-toolbar"><div><p class="muted">Command Center · live operational overview</p></div><div class="admin-toolbar-actions"><button class="ghost-btn" data-action="refreshAdmin">↻ Refresh</button><button class="ghost-btn" data-action="exportAdmin">⇩ Export CSV</button><button class="ghost-btn" data-action="connectGmail">Connect company Gmail</button><button class="ghost-btn" data-action="connectDrive">Connect Google Drive</button><button class="gold-btn" data-action="adminQuickInvite">+ Invite member</button></div></div>
