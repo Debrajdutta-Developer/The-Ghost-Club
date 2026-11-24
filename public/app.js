@@ -247,7 +247,15 @@ async function pos(e){e.preventDefault();try{const d=await api("/api/branch/pos"
 async function cashTopup(e){e.preventDefault();try{const d=await api("/api/branch/cash-topup",{method:"POST",body:JSON.stringify({watermarkId:$("#cashWm").value,amount:Number($("#cashAmt").value)})});$("#posOut").innerHTML=`<div class="status">Cash verified. New balance: ${d.balance}<br>Receipt: ${d.receipt}</div>`}catch(err){$("#posOut").textContent=err.message}}
 consumeOAuthToken();
 consumeOAuthError();
-if(token){
+const inviteFromUrl = new URLSearchParams(window.location.search).get("redeem");
+if(inviteFromUrl){
+ // Invitation links are issued as /?redeem=...; open the redemption form directly.
+ // Remove the secret token from browser history after keeping it in memory.
+ history.replaceState({}, document.title, location.pathname + location.hash);
+ showRegister(inviteFromUrl).catch(error=>{
+  openModal(`<div class="form"><p class="eyebrow">INVITATION LINK</p><h2>Unable to open invitation</h2><p id="status">${escapeHtml(error.message||"This invitation link is invalid or expired.")}</p><button class="gold-btn" type="button" data-action="closeModal">Close</button></div>`);
+ });
+}else if(token){
  renderDashboard().catch(error=>{
   console.error("Session check failed:",error);
   if(error.status===401||error.status===403){
