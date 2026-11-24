@@ -122,6 +122,20 @@ app.get("/api/invites/validate",async(req,res)=>{
  if(!inv.invite_email)return res.status(409).json({error:"This is a legacy invitation code. Contact the administrator for an official email invitation."});
  res.json({valid:true,fullName:inv.full_name,designation:inv.designation,email:inv.invite_email,expiresAt:inv.expires_at});
 });
+app.get("/api/admin/card",auth(["ADMIN"]),async(req,res)=>{
+ const u=await db.prepare("SELECT id,full_name,designation,status,card_level,serial_id,watermark_id FROM users WHERE id=? AND role='ADMIN'").get(req.user.sub);
+ if(!u)return res.status(404).json({error:"Administrator card not found"});
+ res.json({memberName:u.full_name,designation:u.designation||"Super Admin",serialId:u.serial_id,watermarkId:u.watermark_id,cardLevel:u.card_level||1,cardStatus:u.status||"ACTIVE",role:"ADMIN"});
+});
+app.post("/api/admin/card-level",auth(["ADMIN"]),async(req,res)=>{
+ const p=z.object({level:z.number().int().min(1).max(10),reason:z.string().min(3).max(300)}).safeParse(req.body);
+ if(!p.success)return res.status(400).json({error:"A valid administrator card level and reason are required"});
+ const u=await db.prepare("SELECT id,card_level FROM users WHERE id=? AND role='ADMIN'").get(req.user.sub);
+ if(!u)return res.status(404).json({error:"Administrator account not found"});
+ await db.prepare("UPDATE users SET card_level=? WHERE id=? AND role='ADMIN'").run(p.data.level,u.id);
+ await audit(u.id,"ADMIN_CARD_LEVEL_UPDATED","USER",u.id,{from:u.card_level,to:p.data.level,reason:p.data.reason});
+ res.json({ok:true,cardLevel:p.data.level});
+});
 app.get("/api/admin/google-drive/status",auth(["ADMIN"]),async(req,res)=>res.json(await getGoogleDriveStatus()));
 app.post("/api/admin/google-drive/connect",auth(["ADMIN"]),async(req,res)=>{
  try{res.json({authorizationUrl:await createGoogleDriveAuthorizationUrl(req.user.sub)});}
@@ -229,7 +243,7 @@ app.get("/api/admin/members/search",auth(["ADMIN"]),async(req,res)=>{
 });
 app.get("/api/admin/overview",auth(["ADMIN"]),async(req,res)=>{
  const stats={
-  members:await db.prepare("SELECT COUNT(*) c FROM users WHERE role='MEMBER'").get().c,
+  members:await db.prepare("SELECT COUNT(*)::int c FROM users WHERE UPPER(TRIM(role))='MEMBER'").get().c,
   branches:await db.prepare("SELECT COUNT(*) c FROM branches WHERE active=1").get().c,
   inside:await db.prepare("SELECT COUNT(*) c FROM access_logs WHERE exit_at IS NULL").get().c,
   coins:await db.prepare("SELECT COALESCE(SUM(coin_balance),0) c FROM users WHERE role='MEMBER'").get().c
@@ -240,7 +254,7 @@ app.get("/api/admin/overview",auth(["ADMIN"]),async(req,res)=>{
 app.get("/api/admin/dashboard",auth(["ADMIN"]),async(req,res)=>{
  const stats={
   members:await db.prepare("SELECT COUNT(*) c FROM users WHERE role='MEMBER'").get().c,
-  activeMembers:await db.prepare("SELECT COUNT(*) c FROM users WHERE role='MEMBER' AND coin_balance>=0").get().c,
+  activeMembers:await db.prepare("SELECT COUNT(*)::int c FROM users WHERE UPPER(TRIM(role))='MEMBER' AND status='ACTIVE'").get().c,
   branches:await db.prepare("SELECT COUNT(*) c FROM branches WHERE active=1").get().c,
   inside:await db.prepare("SELECT COUNT(*) c FROM access_logs WHERE exit_at IS NULL").get().c,
   coins:await db.prepare("SELECT COALESCE(SUM(coin_balance),0) c FROM users WHERE role='MEMBER'").get().c,
