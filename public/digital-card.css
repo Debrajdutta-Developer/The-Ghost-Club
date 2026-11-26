@@ -442,3 +442,9 @@
 .digital-card-front .poster-exact-face{position:absolute;inset:0;border-radius:inherit;background-image:var(--tier-art)!important;background-repeat:no-repeat!important;background-position:center!important;background-size:100% 100%!important;filter:none!important;box-shadow:inset 0 0 0 1px #ffffff70!important}
 .digital-card-front .poster-exact-face:after{display:none!important}
 @media(max-width:600px){.digital-card{aspect-ratio:8/3!important}.digital-card-scene{width:100%!important}}
+
+/* Crop away the poster canvas around the centered card and enlarge the card artwork. */
+.digital-card-front .poster-exact-face{
+  background-size:160% 160%!important;
+  background-position:50% 50%!important;
+}
