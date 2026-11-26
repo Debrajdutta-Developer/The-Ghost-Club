@@ -417,3 +417,11 @@
  .real-card-data small{font-size:4px;letter-spacing:.08em}.real-card-data strong{font-size:6px}
  .real-card-bottom{font-size:4px}.real-card-qr:before{background-size:5px 5px}
 }
+
+/* Vector front: resolution-independent, sharp on high-density mobile screens */
+.digital-card-front{padding:0!important;overflow:hidden!important;background:#080808!important}
+.digital-card-front .ghost-vector-card{display:block;width:100%;height:100%;object-fit:fill;border-radius:inherit;shape-rendering:geometricPrecision;text-rendering:geometricPrecision}
+.digital-card-front:before,.digital-card-front:after{display:none!important}
+.digital-card{aspect-ratio:860/540!important}
+.digital-card-scene{width:min(100%,820px)!important}
+@media(max-width:600px){.digital-card-scene{width:100%!important}.digital-card-front .ghost-vector-card{width:100%;height:100%}}
