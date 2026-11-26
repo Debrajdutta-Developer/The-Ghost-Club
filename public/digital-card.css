@@ -443,10 +443,10 @@
 .digital-card-front .poster-exact-face:after{display:none!important}
 @media(max-width:600px){.digital-card{aspect-ratio:8/3!important}.digital-card-scene{width:100%!important}}
 
-/* Crop away the poster canvas around the centered card and enlarge the card artwork. */
+/* User-supplied tier artwork is already cropped. Fit it to the card exactly. */
 .digital-card-front .poster-exact-face{
-  background-size:160% 160%!important;
-  background-position:50% 50%!important;
+  background-size:100% 100%!important;
+  background-position:center center!important;
 }
 
 /* Give the membership card more horizontal room without changing the artwork crop. */
@@ -481,8 +481,26 @@
 @media(max-width:680px){.digital-card{aspect-ratio:1.58!important}}
 
 
-/* Keep the lower member-number area fully visible inside the card frame. */
+/* Keep the user-supplied artwork untouched. */
 .digital-card-front .poster-exact-face{
-  background-size:140% 140%!important;
-  background-position:50% 50%!important;
+  background-size:100% 100%!important;
+  background-position:center center!important;
 }
+
+
+/* Tier-specific reverse credential styling. The member ID is inserted dynamically. */
+.real-card-back{--back-accent:#c4a36b}
+.real-card-back.tier-back-slate{--back-accent:#bfc8cc}
+.real-card-back.tier-back-silver{--back-accent:#e2e4e6}
+.real-card-back.tier-back-titanium{--back-accent:#cbd5de}
+.real-card-back.tier-back-gold{--back-accent:#e3bd6f}
+.real-card-back.tier-back-platinum{--back-accent:#e8e8e8}
+.real-card-back.tier-back-sapphire{--back-accent:#7fb9ef}
+.real-card-back.tier-back-emerald{--back-accent:#72d0aa}
+.real-card-back.tier-back-diamond{--back-accent:#d7f5ff}
+.real-card-back.tier-back-obsidian{--back-accent:#c8b1dc}
+.real-card-back.tier-back-sovereign{--back-accent:#f0d18a}
+.real-card-back{border-color:var(--back-accent)}
+.real-card-topline,.real-card-bottom{color:color-mix(in srgb,var(--back-accent) 85%,#fff)}
+.real-card-magnetic{border-color:color-mix(in srgb,var(--back-accent) 45%,transparent)}
+.real-card-data .member-id-field strong{color:var(--back-accent);text-shadow:0 0 8px color-mix(in srgb,var(--back-accent) 18%,transparent)}
