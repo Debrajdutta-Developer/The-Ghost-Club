@@ -479,3 +479,10 @@
 /* Slightly lower the bottom edge by adding a little card height. */
 .digital-card{aspect-ratio:1.58!important}
 @media(max-width:680px){.digital-card{aspect-ratio:1.58!important}}
+
+
+/* Keep the lower member-number area fully visible inside the card frame. */
+.digital-card-front .poster-exact-face{
+  background-size:140% 140%!important;
+  background-position:50% 50%!important;
+}
