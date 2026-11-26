@@ -474,3 +474,8 @@
   .digital-card{aspect-ratio:1.62!important}
   .digital-card-controls{margin-top:20px!important}
 }
+
+
+/* Slightly lower the bottom edge by adding a little card height. */
+.digital-card{aspect-ratio:1.58!important}
+@media(max-width:680px){.digital-card{aspect-ratio:1.58!important}}
