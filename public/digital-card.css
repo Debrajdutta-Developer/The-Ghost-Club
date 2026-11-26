@@ -371,3 +371,49 @@
 .poster-back-motto{position:absolute;left:7%;bottom:5%;font:8px Arial,sans-serif;letter-spacing:3px;color:#9e8966}
 .digital-card-face:before,.digital-card-face:after,.digital-card-material,.digital-card-specular-glare,.digital-card-inset,.digital-card-metal-frame{display:none!important}
 @media(max-width:600px){.digital-card-face{border-radius:12px!important}.poster-back-details{gap:4px}.poster-back-details span{font-size:6px;letter-spacing:1px}.poster-back-details strong{font-size:8px}.poster-back-signature{font-size:12px}.poster-back-motto{font-size:6px;letter-spacing:1px}}
+
+/* Clarity and gloss pass for the exact poster artwork */
+.poster-exact-face{
+  filter:brightness(1.16) contrast(1.2) saturate(1.13);
+  transform:translateZ(0);
+  backface-visibility:hidden;
+  box-shadow:inset 0 0 0 1px #fff5,inset 0 1px 0 #fff8, inset 0 -2px 8px #0008;
+}
+.poster-exact-face:after{
+  content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;
+  background:linear-gradient(118deg,transparent 18%,#ffffff08 34%,#fff2 42%,#ffffff08 48%,transparent 64%),linear-gradient(180deg,#ffffff12,transparent 24%,transparent 78%,#0005);
+  mix-blend-mode:screen;
+}
+.digital-card-face.digital-card-back{background:#090909!important}
+.real-card-back{
+ position:absolute;inset:0;overflow:hidden;border-radius:inherit;color:#e8d9ba;
+ background:radial-gradient(ellipse at 82% 18%,#3c3325 0%,#17130e 31%,#0b0a09 70%,#050505 100%);
+ border:1px solid #c4a36b;box-shadow:inset 0 0 0 1px #f4dfad55,inset 0 0 0 5px #0008,inset 0 0 34px #000;
+}
+.real-card-back:before{
+ content:"";position:absolute;inset:0;opacity:.22;pointer-events:none;
+ background:repeating-linear-gradient(0deg,#fff0 0 2px,#d9c49a12 3px,#fff0 4px),linear-gradient(125deg,transparent 0 58%,#d8b77a18 58.2%,transparent 58.7%);
+}
+.real-card-topline{position:absolute;top:7%;left:6%;right:6%;display:flex;justify-content:space-between;align-items:center;font:600 clamp(7px,1.2vw,11px) Georgia,serif;letter-spacing:.22em;color:#e9d9b8}
+.real-card-topline span+span{font:8px Arial,sans-serif;letter-spacing:.2em;color:#a9936d}
+.real-card-magnetic{position:absolute;top:22%;left:0;right:0;height:21%;background:linear-gradient(180deg,#050505,#25221d 24%,#111 52%,#302b23 75%,#090909);border-top:1px solid #b99b6c88;border-bottom:1px solid #b99b6c88;box-shadow:0 2px 10px #0009}
+.real-card-signature-row{position:absolute;top:51%;left:6%;right:6%;display:flex;align-items:center;gap:4%;height:20%}
+.real-card-signature{height:100%;width:67%;display:flex;flex-direction:column;justify-content:center;padding:0 4%;background:linear-gradient(105deg,#e7dfce,#b8aa8e 48%,#e9e0d0);border:1px solid #f3e7ce;box-shadow:0 2px 7px #0008;color:#19150f}
+.real-card-signature small{font:6px Arial,sans-serif;letter-spacing:.15em;opacity:.7}
+.real-card-signature strong{font:italic clamp(10px,2vw,18px) Georgia,serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:4px}
+.real-card-qr{width:17%;height:100%;padding:4px;background:#e9e0cf;box-shadow:0 1px 8px #0009;position:relative}
+.real-card-qr:before{content:"";position:absolute;inset:4px;background:repeating-conic-gradient(#17130e 0 25%,transparent 0 50%);background-size:8px 8px}
+.real-card-qr:after{content:"";position:absolute;inset:28%;border:3px solid #17130e;background:#e9e0cf}
+.real-card-data{position:absolute;left:6%;right:6%;top:77%;display:grid;grid-template-columns:1fr 1fr 1.2fr;gap:3%}
+.real-card-data div{display:flex;flex-direction:column;gap:4px;min-width:0}
+.real-card-data small{font:clamp(5px,.75vw,7px) Arial,sans-serif;letter-spacing:.14em;color:#a9936d;white-space:nowrap}
+.real-card-data strong{font:clamp(7px,1vw,10px) Georgia,serif;letter-spacing:.08em;color:#f1e6d1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.real-card-bottom{position:absolute;left:6%;right:6%;bottom:4%;display:flex;justify-content:space-between;align-items:end;color:#9d855c;font:6px Arial,sans-serif;letter-spacing:.2em}
+.real-card-bottom svg{width:7%;height:10%;max-height:34px;color:#d4b77e;opacity:.85}
+.real-card-edge{position:absolute;inset:3px;border:1px solid #d6b77b33;border-radius:inherit;pointer-events:none}
+@media(max-width:600px){
+ .real-card-topline{font-size:6px}.real-card-topline span+span{font-size:5px}
+ .real-card-signature small{font-size:4px}.real-card-data{top:77%}
+ .real-card-data small{font-size:4px;letter-spacing:.08em}.real-card-data strong{font-size:6px}
+ .real-card-bottom{font-size:4px}.real-card-qr:before{background-size:5px 5px}
+}
