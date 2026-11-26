@@ -425,3 +425,12 @@
 .digital-card{aspect-ratio:860/540!important}
 .digital-card-scene{width:min(100%,820px)!important}
 @media(max-width:600px){.digital-card-scene{width:100%!important}.digital-card-front .ghost-vector-card{width:100%;height:100%}}
+
+/* Approved photoreal card artwork is the front; keep it clean and crisp. */
+.digital-card{aspect-ratio:1.52!important}
+.digital-card-front{padding:0!important;overflow:hidden!important;background:#090909!important}
+.digital-card-front .poster-exact-face{display:block;position:absolute;inset:0;border-radius:inherit;background-image:url('/assets/membership-cards/ghost-club-card-atlas.webp');background-repeat:no-repeat;background-size:500% 200%;background-position:var(--poster-x) var(--poster-y);filter:brightness(1.12) contrast(1.16) saturate(1.08);box-shadow:inset 0 0 0 1px #fff7,inset 0 1px 0 #fff8,inset 0 -2px 8px #0008}
+.digital-card-front .poster-exact-face:after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:linear-gradient(115deg,transparent 28%,#fff2 43%,#fff0 54%),linear-gradient(180deg,#ffffff12,transparent 28%,transparent 80%,#0005);mix-blend-mode:screen}
+.digital-card-front:before,.digital-card-front:after,.digital-card-front .ghost-vector-card{display:none!important}
+.digital-card-face.digital-card-back{padding:0!important;overflow:hidden!important}
+@media(max-width:600px){.digital-card{aspect-ratio:1.52!important}}
