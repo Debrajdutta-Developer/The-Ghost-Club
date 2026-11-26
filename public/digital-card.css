@@ -504,3 +504,22 @@
 .real-card-topline,.real-card-bottom{color:color-mix(in srgb,var(--back-accent) 85%,#fff)}
 .real-card-magnetic{border-color:color-mix(in srgb,var(--back-accent) 45%,transparent)}
 .real-card-data .member-id-field strong{color:var(--back-accent);text-shadow:0 0 8px color-mix(in srgb,var(--back-accent) 18%,transparent)}
+
+/* Dynamic front identity overlay. Supplied tier artwork remains unchanged. */
+.digital-card-front{position:relative!important}
+.poster-member-overlay{
+  position:absolute;left:7%;right:7%;bottom:7%;z-index:4;
+  display:flex;align-items:flex-end;gap:14px;min-width:0;
+  padding:7px 10px 6px;border-radius:4px;
+  background:linear-gradient(90deg,rgba(7,8,9,.92) 0%,rgba(7,8,9,.78) 68%,rgba(7,8,9,0) 100%);
+  color:#f1eadf;text-shadow:0 1px 5px #000;pointer-events:none;
+}
+.poster-member-overlay .poster-member-label{font:500 6px Arial,sans-serif;letter-spacing:.18em;color:#c9b58c;white-space:nowrap}
+.poster-member-overlay strong{font:500 clamp(9px,1.6vw,15px) 'Cormorant Garamond',Georgia,serif;letter-spacing:.08em;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.poster-member-overlay small{margin-left:auto;font:600 clamp(6px,1vw,9px) 'DM Sans',Arial,sans-serif;letter-spacing:.12em;color:#e0d3bc;white-space:nowrap}
+@media(max-width:600px){
+  .poster-member-overlay{left:5%;right:5%;bottom:5%;gap:8px;padding:4px 6px}
+  .poster-member-overlay .poster-member-label{font-size:4px}
+  .poster-member-overlay strong{font-size:clamp(7px,2.2vw,11px)}
+  .poster-member-overlay small{font-size:5px}
+}
