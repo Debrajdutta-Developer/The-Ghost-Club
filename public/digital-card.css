@@ -460,3 +460,17 @@
   .admin-admin-card .digital-card-section{width:100%}
   .digital-card-scene{width:100%!important}
 }
+
+
+/* Give the card a balanced, taller proportion and more vertical breathing room. */
+.digital-card-section{padding:48px 0 36px!important}
+.digital-card-heading{margin-bottom:28px!important}
+.digital-card-scene{width:min(100%,960px)!important;margin:14px auto 0!important}
+.digital-card{aspect-ratio:1.62!important}
+.digital-card-controls{margin:24px auto 0!important}
+@media(max-width:680px){
+  .digital-card-section{padding:36px 0 30px!important}
+  .digital-card-scene{width:100%!important}
+  .digital-card{aspect-ratio:1.62!important}
+  .digital-card-controls{margin-top:20px!important}
+}
