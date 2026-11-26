@@ -448,3 +448,15 @@
   background-size:160% 160%!important;
   background-position:50% 50%!important;
 }
+
+/* Give the membership card more horizontal room without changing the artwork crop. */
+.digital-card-scene{width:min(100%,960px)!important}
+@media(max-width:680px){
+  .dashboard>.digital-card-section{
+    width:calc(100% + 6vw);
+    margin-left:-3vw;
+  }
+  .admin-admin-card{padding:14px!important}
+  .admin-admin-card .digital-card-section{width:100%}
+  .digital-card-scene{width:100%!important}
+}
