@@ -50,6 +50,28 @@ app.use("/api/auth/admin-login",authLimiter);
 app.use("/api/auth/member-login",authLimiter);
 app.use("/api/auth/branch-login",authLimiter);
 app.use("/api/auth/member-register",authLimiter);
+const CARD_TIERS=["Slate","Silver","Titanium","Gold","Platinum","Sapphire","Emerald","Diamond","Obsidian","Sovereign"];
+const cardArtCache=new Map();
+app.get("/api/card-art/:tier",async(req,res)=>{
+ const tier=CARD_TIERS.find(v=>v.toLowerCase()===String(req.params.tier||"").toLowerCase());
+ if(!tier)return res.status(404).json({error:"Card artwork not found"});
+ try{
+  let data=cardArtCache.get(tier);
+  if(!data){
+   const upstream=await fetch("https://raw.githubusercontent.com/Debrajdutta-Developer/Photos-/main/"+tier+".png",{redirect:"follow"});
+   if(!upstream.ok)throw new Error("Upstream artwork unavailable");
+   const arrayBuffer=await upstream.arrayBuffer();
+   data=Buffer.from(arrayBuffer);
+   cardArtCache.set(tier,data);
+  }
+  res.set("Content-Type","image/png");
+  res.set("Cache-Control","public, max-age=300, stale-while-revalidate=86400");
+  res.send(data);
+ }catch(error){
+  console.error("[card-art]",tier,error.message);
+  res.status(502).json({error:"Card artwork temporarily unavailable"});
+ }
+});
 app.use(express.static(publicDir));
 
 const upload=multer({dest:uploadDir,limits:{fileSize:5*1024*1024},fileFilter:(_,f,cb)=>cb(null,/^image\/(png|jpeg|webp)$/.test(f.mimetype))});
