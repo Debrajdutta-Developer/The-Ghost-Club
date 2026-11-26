@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ghost Club Card Render QA</title>
+<link rel="stylesheet" href="/styles.css?v=card-qa-20261126">
+<link rel="stylesheet" href="/digital-card.css?v=card-qa-20261126">
+<style>
+body{padding:24px;background:#343940;color:#f1f3f3;font:14px Arial,sans-serif}
+#qa-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:28px}
+.qa-item{min-width:0;padding:12px;background:#454b53;border:1px solid #778883;border-radius:10px}
+.qa-item h2{font:600 14px Arial;margin:0 0 10px}
+.qa-status{font:12px monospace;margin-top:10px;white-space:pre-wrap}
+.digital-card-section{padding:0!important}
+.digital-card-heading,.digital-card-controls{display:none!important}
+.digital-card-scene{width:100%!important;margin:0!important}
+.digital-card{width:100%!important;aspect-ratio:1.58!important}
+#qa-summary{margin:0 0 18px;font:14px monospace}
+</style>
+</head>
+<body>
+<h1>Membership Card Rendering QA</h1>
+<p id="qa-summary">Running 10-tier visual and image decode checks…</p>
+<div id="qa-grid"></div>
+<script src="/digital-card.js?v=card-qa-20261126"></script>
+<script>
+(async()=>{
+ const tiers=["Slate","Silver","Titanium","Gold","Platinum","Sapphire","Emerald","Diamond","Obsidian","Sovereign"];
+ const grid=document.getElementById("qa-grid"), results=[];
+ for(let i=0;i<tiers.length;i++){
+  const wrap=document.createElement("article");wrap.className="qa-item";
+  const heading=document.createElement("h2");heading.textContent=(i+1)+". "+tiers[i];wrap.appendChild(heading);
+  const host=document.createElement("div");host.innerHTML=window.digitalCardMarkup({cardLevel:i+1,memberName:"QA MEMBER",serialId:"GC-QA-"+String(i+1).padStart(3,"0"),cardStatus:"ACTIVE"});
+  wrap.appendChild(host);grid.appendChild(wrap);
+  const img=host.querySelector(".poster-tier-art"),front=host.querySelector(".digital-card-front");
+  let decoded=false,error="";
+  try{await img.decode();decoded=true}catch(e){error=String(e&&e.message||e)}
+  const cs=getComputedStyle(img),rect=img.getBoundingClientRect(),face=front.getBoundingClientRect();
+  const visible=cs.display!=="none"&&cs.visibility!=="hidden"&&Number(cs.opacity)>0&&rect.width>0&&rect.height>0&&face.width>0&&face.height>0;
+  const item={tier:tiers[i],decoded,complete:img.complete,naturalWidth:img.naturalWidth,naturalHeight:img.naturalHeight,display:cs.display,visibility:cs.visibility,opacity:cs.opacity,imageRect:[Math.round(rect.width),Math.round(rect.height)],faceRect:[Math.round(face.width),Math.round(face.height)],visible,error};
+  results.push(item);
+  const status=document.createElement("div");status.className="qa-status";status.textContent=(decoded&&visible?"PASS":"FAIL")+" | "+img.naturalWidth+"x"+img.naturalHeight+" | "+(visible?"visible":"not visible")+(error?" | "+error:"");wrap.appendChild(status);
+ }
+ const passed=results.filter(x=>x.decoded&&x.visible&&x.naturalWidth>0).length;
+ document.getElementById("qa-summary").textContent=passed+"/10 tiers passed image decode and visible card-face checks. "+JSON.stringify(results);
+ window.__GHOST_CARD_QA__={passed,total:10,results};
+})();
+</script>
+</body>
+</html>
