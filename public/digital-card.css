@@ -523,3 +523,9 @@
   .poster-member-overlay strong{font-size:clamp(7px,2.2vw,11px)}
   .poster-member-overlay small{font-size:5px}
 }
+
+
+/* Reliable direct rendering for the individual tier PNG artwork. */
+.digital-card-front{position:relative!important;overflow:hidden!important;background:#080808!important}
+.digital-card-front .poster-tier-art{position:absolute!important;inset:0!important;display:block!important;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;object-fit:fill!important;object-position:center!important;border:0!important;border-radius:inherit!important;z-index:1!important}
+.digital-card-front .poster-member-overlay{z-index:4!important}
