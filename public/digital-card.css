@@ -535,3 +535,58 @@
 .digital-card-face{position:absolute!important;inset:0!important;width:100%!important;height:100%!important}
 .digital-card-front{position:absolute!important;inset:0!important;width:100%!important;height:100%!important}
 .digital-card-front .poster-tier-art{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;object-fit:fill!important;display:block!important;visibility:visible!important;opacity:1!important;z-index:10!important}
+
+
+/* Ten genuinely distinct reverse-side compositions, matched to each tier. */
+.real-card-back{isolation:isolate}
+.real-card-back:before{z-index:0}
+.real-card-back:after{content:"";position:absolute;inset:0;pointer-events:none;z-index:0;opacity:.72}
+.real-card-back>*{z-index:1}
+.real-card-back.tier-back-slate{background:linear-gradient(90deg,#10171c 0 18%,#202a30 18.2% 18.5%,transparent 18.7%),linear-gradient(135deg,#263039,#090d11 75%)}
+.real-card-back.tier-back-slate:before{background-image:linear-gradient(#bfc8cc12 1px,transparent 1px),linear-gradient(90deg,#bfc8cc12 1px,transparent 1px);background-size:18px 18px;opacity:.4}
+.real-card-back.tier-back-slate:after{inset:12% 5%;border:1px solid #bfc8cc55;background:linear-gradient(90deg,transparent 49.8%,#bfc8cc22 50%,transparent 50.2%);clip-path:polygon(0 0,100% 0,100% 100%,0 100%)}
+.real-card-back.tier-back-slate .real-card-magnetic{top:20%;left:22%;right:6%;height:13%;opacity:.72}
+.real-card-back.tier-back-silver{background:linear-gradient(90deg,#777e83,#d5d9da 48%,#555c61 100%)}
+.real-card-back.tier-back-silver:before{background:repeating-radial-gradient(ellipse at 18% 50%,#fff7 0 1px,transparent 2px 11px),linear-gradient(120deg,transparent 35%,#fff5 50%,transparent 65%);opacity:.28}
+.real-card-back.tier-back-silver:after{left:auto;width:18%;border-left:1px solid #fff9;border-right:1px solid #fff8;background:linear-gradient(180deg,#fff5,transparent 30%,#fff4)}
+.real-card-back.tier-back-silver .real-card-magnetic{left:7%;right:25%;top:18%;height:12%}
+.real-card-back.tier-back-silver .real-card-signature-row{top:42%;width:70%}
+.real-card-back.tier-back-titanium{background:linear-gradient(145deg,#111a23,#52616d 46%,#101820 47%,#080d12)}
+.real-card-back.tier-back-titanium:before{background:repeating-linear-gradient(135deg,transparent 0 14px,#dce5ed1c 15px 16px,transparent 17px 29px);opacity:.5}
+.real-card-back.tier-back-titanium:after{inset:-35% 43%;transform:rotate(28deg);border-inline:2px solid #cbd5de55;background:linear-gradient(90deg,transparent,#cbd5de18,transparent)}
+.real-card-back.tier-back-titanium .real-card-magnetic{top:15%;left:8%;right:8%;height:16%;transform:skewY(-3deg)}
+.real-card-back.tier-back-gold{background:radial-gradient(circle at 82% 49%,#9a753a 0,#4c371b 15%,transparent 16%),linear-gradient(120deg,#513b1c,#130f09 72%)}
+.real-card-back.tier-back-gold:before{background:repeating-radial-gradient(circle at 82% 49%,transparent 0 13px,#e3bd6f55 14px 15px,transparent 16px 23px);opacity:.7}
+.real-card-back.tier-back-gold:after{left:69%;top:29%;width:26%;height:40%;border:1px solid #e3bd6f88;border-radius:50%;box-shadow:0 0 0 5px #e3bd6f15,0 0 0 10px #e3bd6f10}
+.real-card-back.tier-back-gold .real-card-magnetic{top:18%;height:12%;right:34%}
+.real-card-back.tier-back-platinum{background:linear-gradient(135deg,#d0d3d7,#666e77 48%,#222831)}
+.real-card-back.tier-back-platinum:before{background:linear-gradient(45deg,transparent 49.7%,#fff8 50%,transparent 50.3%),linear-gradient(135deg,transparent 49.7%,#fff7 50%,transparent 50.3%),linear-gradient(#fff3 1px,transparent 1px),linear-gradient(90deg,#fff3 1px,transparent 1px);background-size:100% 100%,100% 100%,22px 22px,22px 22px;opacity:.5}
+.real-card-back.tier-back-platinum:after{inset:9%;border:1px solid #fff9;clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%);background:linear-gradient(135deg,#fff3,transparent)}
+.real-card-back.tier-back-platinum .real-card-magnetic{top:20%;left:8%;right:8%;height:11%;background:linear-gradient(90deg,#252b33,#e4e7ea,#252b33)}
+.real-card-back.tier-back-sapphire{background:linear-gradient(160deg,#0b3157,#061426 62%,#0d4779)}
+.real-card-back.tier-back-sapphire:before{background:repeating-radial-gradient(ellipse at 95% 110%,transparent 0 12px,#7fb9ef44 13px 14px,transparent 15px 26px),linear-gradient(120deg,transparent 40%,#7fb9ef22 60%,transparent 72%);opacity:.8}
+.real-card-back.tier-back-sapphire:after{left:72%;top:8%;width:24%;height:78%;border-left:1px solid #7fb9ef66;border-right:1px solid #7fb9ef33;transform:skewY(-18deg)}
+.real-card-back.tier-back-sapphire .real-card-magnetic{top:18%;left:6%;right:25%;height:14%}
+.real-card-back.tier-back-emerald{background:linear-gradient(125deg,#073a2d,#092018 55%,#0d5741)}
+.real-card-back.tier-back-emerald:before{background:repeating-radial-gradient(ellipse at 82% 50%,transparent 0 12px,#72d0aa44 13px 14px,transparent 15px 25px);opacity:.65}
+.real-card-back.tier-back-emerald:after{left:72%;top:17%;width:18%;height:60%;border:1px solid #72d0aa66;border-radius:100% 0 100% 0;transform:rotate(35deg)}
+.real-card-back.tier-back-emerald .real-card-magnetic{top:16%;left:6%;right:6%;height:12%;background:linear-gradient(90deg,#04140f,#1d634c,#04140f)}
+.real-card-back.tier-back-diamond{background:linear-gradient(135deg,#d7edf0,#627d8a 48%,#172c37)}
+.real-card-back.tier-back-diamond:before{background:linear-gradient(45deg,transparent 49.5%,#fff9 50%,transparent 50.5%),linear-gradient(135deg,transparent 49.5%,#d7f5ff99 50%,transparent 50.5%);opacity:.7}
+.real-card-back.tier-back-diamond:after{inset:13% 67% 13% 5%;border:1px solid #d7f5ff99;clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%);background:linear-gradient(135deg,#fff5,transparent)}
+.real-card-back.tier-back-diamond .real-card-magnetic{top:20%;left:23%;right:6%;height:12%;background:linear-gradient(90deg,#1b303a,#b7d3dc,#1b303a)}
+.real-card-back.tier-back-obsidian{background:linear-gradient(90deg,#08070b 0 29%,#292331 29.2% 29.7%,#0a090d 30% 100%)}
+.real-card-back.tier-back-obsidian:before{background:repeating-linear-gradient(155deg,transparent 0 22px,#c8b1dc22 23px 24px,transparent 25px 44px),radial-gradient(ellipse at 18% 50%,#c8b1dc22,transparent 35%);opacity:.7}
+.real-card-back.tier-back-obsidian:after{left:8%;top:18%;width:15%;height:64%;border:1px solid #c8b1dc88;background:linear-gradient(180deg,transparent,#c8b1dc22,transparent)}
+.real-card-back.tier-back-obsidian .real-card-magnetic{left:35%;right:6%;top:17%;height:14%}
+.real-card-back.tier-back-sovereign{background:radial-gradient(ellipse at 50% 48%,#4b391c 0,#171109 36%,#050505 78%)}
+.real-card-back.tier-back-sovereign:before{background:repeating-radial-gradient(circle at 50% 48%,transparent 0 12px,#f0d18a55 13px 14px,transparent 15px 24px),repeating-linear-gradient(45deg,transparent 0 30px,#f0d18a20 31px 32px,transparent 33px 60px);opacity:.72}
+.real-card-back.tier-back-sovereign:after{inset:17% 38%;border:1px solid #f0d18a99;border-radius:50%;box-shadow:0 0 0 5px #f0d18a20,0 0 0 11px #f0d18a12}
+.real-card-back.tier-back-sovereign .real-card-magnetic{top:17%;left:6%;right:6%;height:12%;opacity:.62}
+.real-card-back.tier-back-sovereign .real-card-signature-row{top:49%;left:6%;right:6%;width:auto}
+.real-card-back.tier-back-sovereign .real-card-data{top:77%}
+@media(max-width:600px){
+ .real-card-back.tier-back-silver .real-card-signature-row{width:70%}
+ .real-card-back.tier-back-gold:after,.real-card-back.tier-back-emerald:after{opacity:.65}
+ .real-card-back.tier-back-diamond:after{inset:16% 70% 16% 5%}
+}
